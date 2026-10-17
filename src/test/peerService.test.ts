@@ -24,7 +24,7 @@ vi.mock('peerjs', () => {
         this.callbacks[event].push(callback)
       }
 
-      connect(targetId: string) {
+      connect(_targetId: string) {
         const mockConn = {
           callbacks: {} as Record<string, ((...args: unknown[]) => void)[]>,
           on(event: string, cb: (...args: unknown[]) => void) {

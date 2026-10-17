@@ -1,121 +1,193 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState, useEffect, useCallback } from 'react'
+import { ThemeProvider } from './theme/ThemeContext.tsx'
+import { I18nProvider } from './i18n/I18nContext.tsx'
+import { Header } from './components/common/Header.tsx'
+import { ChatList } from './components/home/ChatList.tsx'
+import { NewChatModal } from './components/session/NewChatModal.tsx'
+import { GuestConnectScreen } from './components/session/GuestConnectScreen.tsx'
+import { ActiveChat } from './components/chat/ActiveChat.tsx'
+import { FaceToFaceChat } from './components/faceToFace/FaceToFaceChat.tsx'
+import { ArchivedChatViewer } from './components/chat/ArchivedChatViewer.tsx'
+import { PeerService } from './services/peerService.ts'
+import { getAllChats } from './services/storage.ts'
+import type { ChatSession } from './types/chat.ts'
 
-function App() {
-  const [count, setCount] = useState(0)
+type ActiveView = 'home' | 'active_chat' | 'guest_connecting' | 'face_to_face' | 'archived_chat'
+
+function MainContent() {
+  const [activeView, setActiveView] = useState<ActiveView>('home')
+  const [chats, setChats] = useState<ChatSession[]>([])
+  const [showNewChatModal, setShowNewChatModal] = useState<boolean>(false)
+  const [targetJoinPeerId, setTargetJoinPeerId] = useState<string | null>(null)
+  const [activePeerService, setActivePeerService] = useState<PeerService | null>(null)
+  const [isHost, setIsHost] = useState<boolean>(false)
+  const [viewingChat, setViewingChat] = useState<ChatSession | null>(null)
+
+  // Load chats from IndexedDB
+  const refreshChats = useCallback(async () => {
+    try {
+      const list = await getAllChats()
+      setChats(list)
+    } catch (err) {
+      console.error('Error refreshing chats:', err)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshChats()
+  }, [refreshChats])
+
+  // Parse URL hash for #join=<peerId>
+  const checkUrlHashForJoin = useCallback(() => {
+    if (typeof window === 'undefined') return
+    const hash = window.location.hash
+    if (hash && hash.includes('join=')) {
+      const match = hash.match(/join=([^&]+)/)
+      if (match && match[1]) {
+        const peerId = decodeURIComponent(match[1])
+        setTargetJoinPeerId(peerId)
+        setActiveView('guest_connecting')
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    checkUrlHashForJoin()
+    window.addEventListener('hashchange', checkUrlHashForJoin)
+    return () => window.removeEventListener('hashchange', checkUrlHashForJoin)
+  }, [checkUrlHashForJoin])
+
+  const clearHash = () => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
+  }
+
+  const handleStartHostChat = (service: PeerService) => {
+    setShowNewChatModal(false)
+    setActivePeerService(service)
+    setIsHost(true)
+    setActiveView('active_chat')
+  }
+
+  const handleGuestConnected = (service: PeerService) => {
+    clearHash()
+    setTargetJoinPeerId(null)
+    setActivePeerService(service)
+    setIsHost(false)
+    setActiveView('active_chat')
+  }
+
+  const handleStartFaceToFace = () => {
+    setShowNewChatModal(false)
+    clearHash()
+    setTargetJoinPeerId(null)
+    if (activePeerService) {
+      activePeerService.cleanup()
+      setActivePeerService(null)
+    }
+    setActiveView('face_to_face')
+  }
+
+  const handleChatEnded = async () => {
+    if (activePeerService) {
+      activePeerService.cleanup()
+      setActivePeerService(null)
+    }
+    setActiveView('home')
+    await refreshChats()
+  }
+
+  const handleGoHome = async () => {
+    if (activeView === 'active_chat' && activePeerService) {
+      // Allow user to leave active chat
+      activePeerService.cleanup()
+      setActivePeerService(null)
+    }
+    clearHash()
+    setTargetJoinPeerId(null)
+    setViewingChat(null)
+    setActiveView('home')
+    await refreshChats()
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="min-h-screen flex flex-col bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
+      <Header onGoHome={handleGoHome} onDataCleared={refreshChats} />
 
-      <div className="ticks"></div>
+      <main className="flex-1 flex flex-col">
+        {/* VIEW 1: HOME (CHAT LIST) */}
+        {activeView === 'home' && (
+          <ChatList
+            chats={chats}
+            onOpenChat={(chat) => {
+              setViewingChat(chat)
+              setActiveView('archived_chat')
+            }}
+            onNewChatClick={() => setShowNewChatModal(true)}
+            onStartFaceToFace={handleStartFaceToFace}
+            onRefreshChats={refreshChats}
+          />
+        )}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        {/* VIEW 2: GUEST CONNECTING (JOINED VIA QR CODE) */}
+        {activeView === 'guest_connecting' && targetJoinPeerId && (
+          <GuestConnectScreen
+            targetPeerId={targetJoinPeerId}
+            onConnected={handleGuestConnected}
+            onStartFaceToFace={handleStartFaceToFace}
+            onCancel={handleGoHome}
+          />
+        )}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+        {/* VIEW 3: ACTIVE P2P CHAT */}
+        {activeView === 'active_chat' && activePeerService && (
+          <ActiveChat
+            peerService={activePeerService}
+            isHost={isHost}
+            onChatEnded={handleChatEnded}
+            onSwitchToFaceToFace={handleStartFaceToFace}
+          />
+        )}
+
+        {/* VIEW 4: FACE-TO-FACE (PASARSE EL MÓVIL) */}
+        {activeView === 'face_to_face' && (
+          <FaceToFaceChat onBackToHome={handleGoHome} />
+        )}
+
+        {/* VIEW 5: ARCHIVED CHAT VIEWER */}
+        {activeView === 'archived_chat' && viewingChat && (
+          <ArchivedChatViewer
+            chat={viewingChat}
+            onBack={handleGoHome}
+            onDeleted={handleGoHome}
+            onContactUpdated={(updated) => {
+              setViewingChat(updated)
+              refreshChats()
+            }}
+          />
+        )}
+      </main>
+
+      {/* NEW CHAT MODAL (HOST QR GENERATION) */}
+      {showNewChatModal && (
+        <NewChatModal
+          onClose={() => setShowNewChatModal(false)}
+          onPeerConnected={handleStartHostChat}
+          onStartFaceToFace={handleStartFaceToFace}
+        />
+      )}
+    </div>
+  )
+}
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <I18nProvider>
+        <MainContent />
+      </I18nProvider>
+    </ThemeProvider>
   )
 }
 
