@@ -164,7 +164,11 @@ export const translations = {
     person1Lang: 'Idioma Persona 1',
     person2Lang: 'Idioma Persona 2',
     noTranslationOption: 'Sin traducción (mismo idioma)',
-    onDeviceNotice: '100% en el dispositivo',
+    onDeviceNotice: '100% en el dispositivo (Chrome Built-in AI)',
+    nativeAiAvailable: 'IA de traducción activa en este navegador',
+    nativeAiUnavailableTitle: 'IA nativa no detectada en este navegador',
+    nativeAiUnavailableDesc:
+      'Para habilitar la traducción con IA real en el dispositivo, activa el flag chrome://flags/#translation-api en Chrome de escritorio.',
 
     // Quick phrases
     quickPhrases: [
@@ -341,7 +345,11 @@ export const translations = {
     person1Lang: 'Person 1 Language',
     person2Lang: 'Person 2 Language',
     noTranslationOption: 'No translation (same language)',
-    onDeviceNotice: '100% on-device',
+    onDeviceNotice: '100% on-device (Chrome Built-in AI)',
+    nativeAiAvailable: 'Native AI translation ready on this browser',
+    nativeAiUnavailableTitle: 'Native AI not detected on this browser',
+    nativeAiUnavailableDesc:
+      'To enable real on-device AI translation, enable the flag chrome://flags/#translation-api in desktop Chrome.',
 
     // Quick phrases
     quickPhrases: [

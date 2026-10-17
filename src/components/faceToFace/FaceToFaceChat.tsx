@@ -9,6 +9,7 @@ import {
   Check,
   Languages,
   X,
+  AlertCircle,
 } from 'lucide-react'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
 import { saveChatSession } from '../../services/storage.ts'
@@ -17,6 +18,7 @@ import { useI18n } from '../../i18n/I18nContext.tsx'
 import {
   translateOnDevice,
   SUPPORTED_TRANSLATION_LANGUAGES,
+  isNativeTranslationAvailable,
 } from '../../services/translator.ts'
 
 interface FaceToFaceChatProps {
@@ -71,7 +73,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
                 recipientLang,
                 senderLang !== 'none' ? senderLang : undefined
               )
-              if (res.translatedText !== msg.text) {
+              if (res && res.translatedText !== msg.text) {
                 changed = true
                 return {
                   ...msg,
@@ -141,7 +143,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
           recipientLang,
           senderLang !== 'none' ? senderLang : undefined
         )
-        if (res.translatedText !== text) {
+        if (res && res.translatedText !== text) {
           translatedText = res.translatedText
           sourceLang = res.sourceLang
           targetLang = res.targetLang
@@ -571,6 +573,22 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Native AI Availability Banner */}
+            {!isNativeTranslationAvailable() ? (
+              <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold">
+                  <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>{t('nativeAiUnavailableTitle')}</span>
+                </div>
+                <p className="leading-relaxed opacity-90">{t('nativeAiUnavailableDesc')}</p>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold px-1">
+                <Check className="w-4 h-4" />
+                <span>{t('nativeAiAvailable')}</span>
+              </div>
+            )}
 
             {/* Person 1 Language */}
             <div className="space-y-2">

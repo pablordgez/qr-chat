@@ -20,6 +20,7 @@ import { useI18n } from '../../i18n/I18nContext.tsx'
 import {
   translateOnDevice,
   SUPPORTED_TRANSLATION_LANGUAGES,
+  isNativeTranslationAvailable,
 } from '../../services/translator.ts'
 
 interface ActiveChatProps {
@@ -76,7 +77,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
         messages.map(async (msg) => {
           if (msg.sender === 'other' && (!msg.translatedText || msg.targetLang !== targetLanguage)) {
             const res = await translateOnDevice(msg.text, targetLanguage, msg.sourceLang)
-            if (res.translatedText !== msg.text) {
+            if (res && res.translatedText !== msg.text) {
               changed = true
               return {
                 ...msg,
@@ -113,7 +114,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
         if (active) {
           try {
             const res = await translateOnDevice(msg.text, target, msg.sourceLang)
-            if (res.translatedText !== msg.text) {
+            if (res && res.translatedText !== msg.text) {
               finalMsg = {
                 ...msg,
                 translatedText: res.translatedText,
@@ -562,6 +563,22 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Native AI Availability Banner */}
+            {!isNativeTranslationAvailable() ? (
+              <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold">
+                  <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>{t('nativeAiUnavailableTitle')}</span>
+                </div>
+                <p className="leading-relaxed opacity-90">{t('nativeAiUnavailableDesc')}</p>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold px-1">
+                <Check className="w-4 h-4" />
+                <span>{t('nativeAiAvailable')}</span>
+              </div>
+            )}
 
             {/* Toggle switch: Enable / Disable */}
             <div className="flex items-center justify-between p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
