@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, ZoomIn, ZoomOut, Volume2, Copy, Check, Sun, Moon } from 'lucide-react'
+import { X, ZoomIn, ZoomOut, Volume2, Copy, Check, Sun, Moon, Languages } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nContext.tsx'
 import { useTheme } from '../../theme/ThemeContext.tsx'
 import { copyToClipboard } from '../../utils/clipboard.ts'
@@ -8,16 +8,32 @@ interface BigTextModalProps {
   text: string
   onClose: () => void
   sender?: 'me' | 'other'
+  translatedText?: string
+  initialShowOriginal?: boolean
+  sourceLang?: string
+  targetLang?: string
 }
 
-export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sender }) => {
+export const BigTextModal: React.FC<BigTextModalProps> = ({
+  text,
+  onClose,
+  sender,
+  translatedText,
+  initialShowOriginal = false,
+  sourceLang,
+  targetLang,
+}) => {
   const { t, effectiveLanguage } = useI18n()
   const { effectiveTheme, cycleTheme } = useTheme()
   const [fontSizeLevel, setFontSizeLevel] = useState<number>(2)
   const [copied, setCopied] = useState<boolean>(false)
+  const [showOriginal, setShowOriginal] = useState<boolean>(initialShowOriginal)
   const [hasSpeech] = useState<boolean>(
     () => typeof window !== 'undefined' && 'speechSynthesis' in window
   )
+
+  const hasTranslation = Boolean(translatedText && translatedText.trim() !== text.trim())
+  const activeText = hasTranslation && !showOriginal ? translatedText! : text
 
   useEffect(() => {
     const originalOverflow = document.body.style.overflow
@@ -36,7 +52,7 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
   ]
 
   const handleCopy = async () => {
-    const success = await copyToClipboard(text)
+    const success = await copyToClipboard(activeText)
     if (success) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
@@ -46,8 +62,15 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
   const handleSpeak = () => {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(text)
-      utterance.lang = effectiveLanguage === 'es' ? 'es-ES' : 'en-US'
+      const utterance = new SpeechSynthesisUtterance(activeText)
+      // Determine speech language
+      if (hasTranslation && !showOriginal && targetLang) {
+        utterance.lang = targetLang === 'es' ? 'es-ES' : targetLang === 'en' ? 'en-US' : targetLang
+      } else if (sourceLang) {
+        utterance.lang = sourceLang === 'es' ? 'es-ES' : sourceLang === 'en' ? 'en-US' : sourceLang
+      } else {
+        utterance.lang = effectiveLanguage === 'es' ? 'es-ES' : 'en-US'
+      }
       window.speechSynthesis.speak(utterance)
     }
   }
@@ -71,9 +94,30 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
           <span className="text-xs font-bold uppercase tracking-wider opacity-75">
             {sender === 'me' ? t('youWrote') : t('messageReceived')}
           </span>
+          {hasTranslation && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded border border-current/30 uppercase tracking-wider opacity-90">
+              {showOriginal ? t('originalBadge') : t('translatedBadge')}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Translation Toggle if translated */}
+          {hasTranslation && (
+            <button
+              type="button"
+              onClick={() => setShowOriginal((prev) => !prev)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-current/30 hover:bg-current/10 active:scale-95 text-xs font-bold transition"
+              aria-label={showOriginal ? t('viewTranslation') : t('viewOriginal')}
+              title={showOriginal ? t('viewTranslation') : t('viewOriginal')}
+            >
+              <Languages className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {showOriginal ? t('viewTranslation') : t('viewOriginal')}
+              </span>
+            </button>
+          )}
+
           {/* Zoom Out */}
           <button
             type="button"
@@ -167,7 +211,7 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
         <p
           className={`${fontSizes[fontSizeLevel]} font-bold tracking-tight text-center leading-snug break-words max-w-5xl`}
         >
-          {text}
+          {activeText}
         </p>
       </div>
 

@@ -7,6 +7,17 @@ export interface ChatMessage {
   sender: MessageSender
   text: string
   timestamp: number
+  translatedText?: string
+  sourceLang?: string
+  targetLang?: string
+  showOriginal?: boolean
+}
+
+export interface TranslationLanguage {
+  code: string
+  name: string
+  nativeName: string
+  flag: string
 }
 
 export interface ChatSession {
@@ -49,4 +60,5 @@ export interface PeerMessagePayload {
   text?: string
   timestamp?: number
   isTyping?: boolean
+  sourceLang?: string
 }

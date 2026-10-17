@@ -7,11 +7,17 @@ import {
   ArrowLeft,
   Edit2,
   Check,
+  Languages,
+  X,
 } from 'lucide-react'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
 import { saveChatSession } from '../../services/storage.ts'
 import { BigTextModal } from '../common/BigTextModal.tsx'
 import { useI18n } from '../../i18n/I18nContext.tsx'
+import {
+  translateOnDevice,
+  SUPPORTED_TRANSLATION_LANGUAGES,
+} from '../../services/translator.ts'
 
 interface FaceToFaceChatProps {
   onBackToHome: () => void
@@ -20,7 +26,7 @@ interface FaceToFaceChatProps {
 type PassPhoneViewMode = 'turn-based' | 'split-screen'
 
 export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) => {
-  const { t } = useI18n()
+  const { t, effectiveLanguage } = useI18n()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [currentTurn, setCurrentTurn] = useState<'me' | 'other'>('me')
   const [viewMode, setViewMode] = useState<PassPhoneViewMode>('turn-based')
@@ -29,6 +35,13 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
   const [contactName, setContactName] = useState<string>('')
   const [isEditingContact, setIsEditingContact] = useState<boolean>(false)
   const [zoomedMessage, setZoomedMessage] = useState<ChatMessage | null>(null)
+  const [person1Lang, setPerson1Lang] = useState<string>(() => {
+    return effectiveLanguage === 'en' ? 'en' : 'es'
+  })
+  const [person2Lang, setPerson2Lang] = useState<string>(() => {
+    return effectiveLanguage === 'es' ? 'en' : 'es'
+  })
+  const [showLangModal, setShowLangModal] = useState<boolean>(false)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const sessionIdRef = useRef<string>(`f2f-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`)
@@ -39,6 +52,58 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  // Retroactively translate messages when person languages change
+  useEffect(() => {
+    let cancelled = false
+
+    const updateTranslations = async () => {
+      let changed = false
+      const updated = await Promise.all(
+        messages.map(async (msg) => {
+          const recipientLang = msg.sender === 'me' ? person2Lang : person1Lang
+          const senderLang = msg.sender === 'me' ? person1Lang : person2Lang
+
+          if (recipientLang && recipientLang !== 'none' && recipientLang !== senderLang) {
+            if (!msg.translatedText || msg.targetLang !== recipientLang) {
+              const res = await translateOnDevice(
+                msg.text,
+                recipientLang,
+                senderLang !== 'none' ? senderLang : undefined
+              )
+              if (res.translatedText !== msg.text) {
+                changed = true
+                return {
+                  ...msg,
+                  translatedText: res.translatedText,
+                  sourceLang: res.sourceLang,
+                  targetLang: res.targetLang,
+                  showOriginal: false,
+                }
+              }
+            }
+          } else if (msg.translatedText && (recipientLang === 'none' || recipientLang === senderLang)) {
+            changed = true
+            return {
+              ...msg,
+              translatedText: undefined,
+              sourceLang: undefined,
+              targetLang: undefined,
+            }
+          }
+          return msg
+        })
+      )
+      if (!cancelled && changed) {
+        setMessages(updated)
+      }
+    }
+
+    updateTranslations()
+    return () => {
+      cancelled = true
+    }
+  }, [person1Lang, person2Lang, messages.length])
 
   // Auto-save to local storage / IndexedDB
   useEffect(() => {
@@ -57,16 +122,44 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
     saveChatSession(session).catch((err) => console.error('Error auto-saving:', err))
   }, [messages, contactName, t])
 
-  const handleSendMessage = (sender: 'me' | 'other', customText?: string) => {
+  const handleSendMessage = async (sender: 'me' | 'other', customText?: string) => {
     const rawText = customText ?? (sender === 'me' ? inputTextMe : inputTextOther)
     const text = rawText.trim()
     if (!text) return
+
+    let translatedText: string | undefined
+    let sourceLang: string | undefined
+    let targetLang: string | undefined
+
+    const senderLang = sender === 'me' ? person1Lang : person2Lang
+    const recipientLang = sender === 'me' ? person2Lang : person1Lang
+
+    if (recipientLang && recipientLang !== 'none' && recipientLang !== senderLang) {
+      try {
+        const res = await translateOnDevice(
+          text,
+          recipientLang,
+          senderLang !== 'none' ? senderLang : undefined
+        )
+        if (res.translatedText !== text) {
+          translatedText = res.translatedText
+          sourceLang = res.sourceLang
+          targetLang = res.targetLang
+        }
+      } catch (err) {
+        console.warn('FaceToFace translation error:', err)
+      }
+    }
 
     const newMessage: ChatMessage = {
       id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       sender,
       text,
       timestamp: Date.now(),
+      translatedText,
+      sourceLang,
+      targetLang,
+      showOriginal: false,
     }
 
     setMessages((prev) => [...prev, newMessage])
@@ -74,17 +167,25 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
       if (sender === 'me') setInputTextMe('')
       else setInputTextOther('')
     }
-    // Turn is NOT changed automatically, user controls when to pass the phone
+  }
+
+  const toggleShowOriginal = (messageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, showOriginal: !m.showOriginal } : m))
+    )
   }
 
   const toggleTurn = () => {
     setCurrentTurn((prev) => (prev === 'me' ? 'other' : 'me'))
   }
 
+  const p1Obj = SUPPORTED_TRANSLATION_LANGUAGES.find((l) => l.code === person1Lang)
+  const p2Obj = SUPPORTED_TRANSLATION_LANGUAGES.find((l) => l.code === person2Lang)
+
   return (
     <div className="flex flex-col h-[calc(100svh-65px)] max-w-3xl mx-auto w-full bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
-      {/* Top Header: Simple and clean without redundant save button */}
-      <div className="bg-white dark:bg-black border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-3">
+      {/* Top Header */}
+      <div className="bg-white dark:bg-black border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onBackToHome}
@@ -95,7 +196,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
         </button>
 
         {/* Contact Name */}
-        <div className="flex-1 min-w-0 px-2">
+        <div className="flex-1 min-w-0 px-1">
           {isEditingContact ? (
             <div className="flex items-center gap-1.5">
               <input
@@ -138,13 +239,27 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
           )}
         </div>
 
+        {/* Language Selection Pill */}
+        <button
+          type="button"
+          onClick={() => setShowLangModal(true)}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 text-xs font-semibold text-neutral-800 dark:text-neutral-200 transition active:scale-95 shrink-0"
+          aria-label={t('translation')}
+          title={t('translation')}
+        >
+          <Languages className="w-3.5 h-3.5 text-emerald-500" />
+          <span>
+            {p1Obj ? p1Obj.flag : '🚫'} ↔ {p2Obj ? p2Obj.flag : '🚫'}
+          </span>
+        </button>
+
         {/* Mode switch */}
         <button
           type="button"
           onClick={() =>
             setViewMode((prev) => (prev === 'turn-based' ? 'split-screen' : 'turn-based'))
           }
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 text-xs font-semibold text-neutral-800 dark:text-neutral-200 transition active:scale-95"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 text-xs font-semibold text-neutral-800 dark:text-neutral-200 transition active:scale-95 shrink-0"
         >
           {viewMode === 'turn-based' ? (
             <>
@@ -163,7 +278,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
       {/* VIEW MODE 1: TURN-BASED (PASS THE PHONE) */}
       {viewMode === 'turn-based' && (
         <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Turn status indicator: clean, without duplicate button */}
+          {/* Turn status indicator */}
           <div
             className={`px-4 py-2.5 text-center text-xs font-bold border-b transition ${
               currentTurn === 'me'
@@ -171,7 +286,11 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
                 : 'bg-neutral-900 text-white border-neutral-800 dark:bg-neutral-800 dark:text-white dark:border-neutral-700'
             }`}
           >
-            <span>{currentTurn === 'me' ? t('yourTurn') : t('otherTurn')}</span>
+            <span>
+              {currentTurn === 'me'
+                ? `${t('yourTurn')} (${p1Obj ? p1Obj.name : t('noTranslationOption')})`
+                : `${t('otherTurn')} (${p2Obj ? p2Obj.name : t('noTranslationOption')})`}
+            </span>
           </div>
 
           {/* Messages list */}
@@ -187,6 +306,11 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
             ) : (
               messages.map((msg) => {
                 const isMe = msg.sender === 'me'
+                const hasTranslation = Boolean(
+                  msg.translatedText && msg.translatedText.trim() !== msg.text.trim()
+                )
+                const displayText = hasTranslation && !msg.showOriginal ? msg.translatedText! : msg.text
+
                 return (
                   <div
                     key={msg.id}
@@ -204,7 +328,28 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
                       }`}
                       title={t('tapForBigText')}
                     >
-                      <p className="text-lg font-medium leading-relaxed break-words">{msg.text}</p>
+                      <p className="text-lg font-medium leading-relaxed break-words">{displayText}</p>
+
+                      {/* Translation toggle button and indicator */}
+                      {hasTranslation && (
+                        <div className="mt-2 pt-1.5 border-t border-current/15 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleShowOriginal(msg.id)
+                            }}
+                            className="text-xs font-semibold underline underline-offset-2 flex items-center gap-1 hover:opacity-100 opacity-80 transition"
+                          >
+                            <Languages className="w-3.5 h-3.5" />
+                            <span>{msg.showOriginal ? t('viewTranslation') : t('viewOriginal')}</span>
+                          </button>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-current/25 opacity-75 uppercase">
+                            {msg.showOriginal ? t('originalBadge') : t('translatedBadge')}
+                          </span>
+                        </div>
+                      )}
+
                       <div className="flex justify-between items-center text-[10px] opacity-70 mt-1.5">
                         <span>
                           {new Date(msg.timestamp).toLocaleTimeString([], {
@@ -281,27 +426,33 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
       {/* VIEW MODE 2: SPLIT SCREEN (FACE TO FACE / 180° FLIPPED) */}
       {viewMode === 'split-screen' && (
         <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Top Half: Flipped 180° for the person sitting across */}
+          {/* Top Half: Flipped 180° for the person sitting across (Person 2) */}
           <div className="flex-1 flex flex-col bg-neutral-50 dark:bg-neutral-900/60 border-b-2 border-dashed border-neutral-300 dark:border-neutral-700 rotate-180 p-3 overflow-hidden justify-between">
             <div className="flex items-center justify-between text-xs font-bold text-neutral-600 dark:text-neutral-400 pb-1">
-              <span>{t('person2FacingYou')}</span>
+              <span>{t('person2FacingYou')} ({p2Obj ? p2Obj.name : t('noTranslationOption')})</span>
               <span className="text-[10px] opacity-75">{t('tapForBigText')}</span>
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2 py-2">
-              {messages.slice(-3).map((msg) => (
-                <div
-                  key={msg.id}
-                  onClick={() => setZoomedMessage(msg)}
-                  className={`p-2.5 rounded-xl text-sm font-medium ${
-                    msg.sender === 'other'
-                      ? 'bg-neutral-950 text-white dark:bg-white dark:text-black'
-                      : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 border border-neutral-300 dark:border-neutral-700'
-                  }`}
-                >
-                  {msg.text}
-                </div>
-              ))}
+              {messages.slice(-3).map((msg) => {
+                const textForP2 =
+                  msg.sender === 'me' && msg.translatedText && !msg.showOriginal
+                    ? msg.translatedText
+                    : msg.text
+                return (
+                  <div
+                    key={msg.id}
+                    onClick={() => setZoomedMessage(msg)}
+                    className={`p-2.5 rounded-xl text-sm font-medium ${
+                      msg.sender === 'other'
+                        ? 'bg-neutral-950 text-white dark:bg-white dark:text-black'
+                        : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 border border-neutral-300 dark:border-neutral-700'
+                    }`}
+                  >
+                    {textForP2}
+                  </div>
+                )
+              })}
             </div>
 
             <form
@@ -327,27 +478,33 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
             </form>
           </div>
 
-          {/* Bottom Half: Normal orientation for you */}
+          {/* Bottom Half: Normal orientation for you (Person 1) */}
           <div className="flex-1 flex flex-col bg-white dark:bg-black p-3 overflow-hidden justify-between">
             <div className="flex items-center justify-between text-xs font-bold text-neutral-600 dark:text-neutral-400 pb-1">
-              <span>{t('person1You')}</span>
+              <span>{t('person1You')} ({p1Obj ? p1Obj.name : t('noTranslationOption')})</span>
               <span className="text-[10px] opacity-75">{t('tapForBigText')}</span>
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2 py-2">
-              {messages.slice(-3).map((msg) => (
-                <div
-                  key={msg.id}
-                  onClick={() => setZoomedMessage(msg)}
-                  className={`p-2.5 rounded-xl text-sm font-medium ${
-                    msg.sender === 'me'
-                      ? 'bg-neutral-950 text-white dark:bg-white dark:text-black'
-                      : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800'
-                  }`}
-                >
-                  {msg.text}
-                </div>
-              ))}
+              {messages.slice(-3).map((msg) => {
+                const textForP1 =
+                  msg.sender === 'other' && msg.translatedText && !msg.showOriginal
+                    ? msg.translatedText
+                    : msg.text
+                return (
+                  <div
+                    key={msg.id}
+                    onClick={() => setZoomedMessage(msg)}
+                    className={`p-2.5 rounded-xl text-sm font-medium ${
+                      msg.sender === 'me'
+                        ? 'bg-neutral-950 text-white dark:bg-white dark:text-black'
+                        : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800'
+                    }`}
+                  >
+                    {textForP1}
+                  </div>
+                )
+              })}
             </div>
 
             <form
@@ -379,9 +536,127 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
       {zoomedMessage && (
         <BigTextModal
           text={zoomedMessage.text}
+          translatedText={zoomedMessage.translatedText}
+          initialShowOriginal={zoomedMessage.showOriginal}
+          sourceLang={zoomedMessage.sourceLang}
+          targetLang={zoomedMessage.targetLang}
           sender={zoomedMessage.sender}
           onClose={() => setZoomedMessage(null)}
         />
+      )}
+
+      {/* Language Selection Modal */}
+      {showLangModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in"
+        >
+          <div className="bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 border border-neutral-200 dark:border-neutral-800 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-900">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center">
+                  <Languages className="w-4 h-4 text-emerald-500" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold">{t('translation')}</h3>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{t('onDeviceNotice')}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLangModal(false)}
+                className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-400 hover:text-black dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Person 1 Language */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">
+                {t('person1Lang')} ({t('person1You')})
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {SUPPORTED_TRANSLATION_LANGUAGES.map((lang) => {
+                  const isSelected = person1Lang === lang.code
+                  return (
+                    <button
+                      key={`p1-${lang.code}`}
+                      type="button"
+                      onClick={() => setPerson1Lang(lang.code)}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition active:scale-95 ${
+                        isSelected
+                          ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-black'
+                          : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-800 dark:text-neutral-200'
+                      }`}
+                    >
+                      <span className="text-base">{lang.flag}</span>
+                      <span className="truncate">{lang.name}</span>
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  onClick={() => setPerson1Lang('none')}
+                  className={`col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition active:scale-95 ${
+                    person1Lang === 'none'
+                      ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-black'
+                      : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-600 dark:text-neutral-400'
+                  }`}
+                >
+                  <span>🚫 {t('noTranslationOption')}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Person 2 Language */}
+            <div className="space-y-2 pt-2 border-t border-neutral-100 dark:border-neutral-900">
+              <label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">
+                {t('person2Lang')} ({t('person2Other')})
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {SUPPORTED_TRANSLATION_LANGUAGES.map((lang) => {
+                  const isSelected = person2Lang === lang.code
+                  return (
+                    <button
+                      key={`p2-${lang.code}`}
+                      type="button"
+                      onClick={() => setPerson2Lang(lang.code)}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition active:scale-95 ${
+                        isSelected
+                          ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-black'
+                          : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-800 dark:text-neutral-200'
+                      }`}
+                    >
+                      <span className="text-base">{lang.flag}</span>
+                      <span className="truncate">{lang.name}</span>
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  onClick={() => setPerson2Lang('none')}
+                  className={`col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition active:scale-95 ${
+                    person2Lang === 'none'
+                      ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-black'
+                      : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-600 dark:text-neutral-400'
+                  }`}
+                >
+                  <span>🚫 {t('noTranslationOption')}</span>
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowLangModal(false)}
+              className="w-full py-3 bg-neutral-950 text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-sm transition"
+            >
+              {t('save')}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   )

@@ -9,12 +9,18 @@ import {
   AlertCircle,
   Smartphone,
   Check,
+  Languages,
+  X,
 } from 'lucide-react'
 import { PeerService } from '../../services/peerService.ts'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
 import { saveChatSession } from '../../services/storage.ts'
 import { BigTextModal } from '../common/BigTextModal.tsx'
 import { useI18n } from '../../i18n/I18nContext.tsx'
+import {
+  translateOnDevice,
+  SUPPORTED_TRANSLATION_LANGUAGES,
+} from '../../services/translator.ts'
 
 interface ActiveChatProps {
   peerService: PeerService
@@ -39,15 +45,61 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
   const [zoomedMessage, setZoomedMessage] = useState<ChatMessage | null>(null)
   const [showEndConfirm, setShowEndConfirm] = useState<boolean>(false)
   const [isListening, setIsListening] = useState<boolean>(false)
+  const [isTranslationActive, setIsTranslationActive] = useState<boolean>(true)
+  const [targetLanguage, setTargetLanguage] = useState<string>(() => {
+    return effectiveLanguage === 'en' ? 'en' : 'es'
+  })
+  const [showTranslationModal, setShowTranslationModal] = useState<boolean>(false)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sessionIdRef = useRef<string>(`p2p-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`)
   const sessionCreatedAtRef = useRef<number>(Date.now())
+  const translationConfigRef = useRef({ isTranslationActive, targetLanguage })
 
   const recognitionRef = useRef<any>(null)
 
   const quickPhrases: string[] = t('quickPhrases') || []
+
+  useEffect(() => {
+    translationConfigRef.current = { isTranslationActive, targetLanguage }
+  }, [isTranslationActive, targetLanguage])
+
+  // Retroactively translate messages when translation is turned on or target language changes
+  useEffect(() => {
+    if (!isTranslationActive) return
+    let isCancelled = false
+
+    const translatePending = async () => {
+      let changed = false
+      const updatedMessages = await Promise.all(
+        messages.map(async (msg) => {
+          if (msg.sender === 'other' && (!msg.translatedText || msg.targetLang !== targetLanguage)) {
+            const res = await translateOnDevice(msg.text, targetLanguage, msg.sourceLang)
+            if (res.translatedText !== msg.text) {
+              changed = true
+              return {
+                ...msg,
+                translatedText: res.translatedText,
+                sourceLang: res.sourceLang,
+                targetLang: res.targetLang,
+                showOriginal: false,
+              }
+            }
+          }
+          return msg
+        })
+      )
+      if (!isCancelled && changed) {
+        setMessages(updatedMessages)
+      }
+    }
+
+    translatePending()
+    return () => {
+      isCancelled = true
+    }
+  }, [isTranslationActive, targetLanguage, messages.length])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -55,8 +107,26 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
 
   useEffect(() => {
     peerService.setEvents({
-      onMessageReceived: (msg) => {
-        setMessages((prev) => [...prev, msg])
+      onMessageReceived: async (msg) => {
+        let finalMsg = msg
+        const { isTranslationActive: active, targetLanguage: target } = translationConfigRef.current
+        if (active) {
+          try {
+            const res = await translateOnDevice(msg.text, target, msg.sourceLang)
+            if (res.translatedText !== msg.text) {
+              finalMsg = {
+                ...msg,
+                translatedText: res.translatedText,
+                sourceLang: res.sourceLang,
+                targetLang: res.targetLang,
+                showOriginal: false,
+              }
+            }
+          } catch (err) {
+            console.warn('Translation error on receive:', err)
+          }
+        }
+        setMessages((prev) => [...prev, finalMsg])
         setIsRemoteTyping(false)
       },
       onRemoteTyping: (isTyping) => {
@@ -127,12 +197,18 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
     const text = (textToSend ?? inputText).trim()
     if (!text) return
 
-    const sentMessage = peerService.sendMessage(text)
+    const sentMessage = peerService.sendMessage(text, targetLanguage)
     if (sentMessage) {
       setMessages((prev) => [...prev, sentMessage])
       if (!textToSend) setInputText('')
       peerService.sendTyping(false)
     }
+  }
+
+  const toggleShowOriginal = (messageId: string) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, showOriginal: !m.showOriginal } : m))
+    )
   }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -172,6 +248,8 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
     peerService.disconnect()
     onChatEnded()
   }
+
+  const currentLangObj = SUPPORTED_TRANSLATION_LANGUAGES.find((l) => l.code === targetLanguage)
 
   return (
     <div className="flex flex-col h-[calc(100svh-65px)] max-w-3xl mx-auto w-full bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
@@ -239,6 +317,26 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
           </div>
         </div>
 
+        {/* Translation Toggle & Language Selector Button */}
+        <button
+          type="button"
+          onClick={() => setShowTranslationModal(true)}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition active:scale-95 ${
+            isTranslationActive
+              ? 'border-neutral-300 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100'
+              : 'border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-500'
+          }`}
+          aria-label={t('translation')}
+          title={t('translation')}
+        >
+          <Languages className={`w-3.5 h-3.5 ${isTranslationActive ? 'text-emerald-500' : 'text-neutral-400'}`} />
+          <span>
+            {isTranslationActive
+              ? `${currentLangObj?.flag || '🌐'} ${targetLanguage.toUpperCase()}`
+              : t('translationOff')}
+          </span>
+        </button>
+
         {/* Action: End chat */}
         <button
           type="button"
@@ -288,6 +386,13 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
         ) : (
           messages.map((msg) => {
             const isMe = msg.sender === 'me'
+            const hasTranslation = Boolean(
+              isTranslationActive &&
+                msg.translatedText &&
+                msg.translatedText.trim() !== msg.text.trim()
+            )
+            const displayText = hasTranslation && !msg.showOriginal ? msg.translatedText! : msg.text
+
             return (
               <div
                 key={msg.id}
@@ -303,8 +408,29 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
                   title={t('tapForBigText')}
                 >
                   <p className="text-base sm:text-lg font-medium leading-relaxed break-words">
-                    {msg.text}
+                    {displayText}
                   </p>
+
+                  {/* Translation toggle button and indicator */}
+                  {hasTranslation && (
+                    <div className="mt-2 pt-1.5 border-t border-current/15 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          toggleShowOriginal(msg.id)
+                        }}
+                        className="text-xs font-semibold underline underline-offset-2 flex items-center gap-1 hover:opacity-100 opacity-80 transition"
+                      >
+                        <Languages className="w-3.5 h-3.5" />
+                        <span>{msg.showOriginal ? t('viewTranslation') : t('viewOriginal')}</span>
+                      </button>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-current/25 opacity-75 uppercase">
+                        {msg.showOriginal ? t('originalBadge') : t('translatedBadge')}
+                      </span>
+                    </div>
+                  )}
+
                   <div
                     className={`flex items-center justify-between gap-3 text-[10px] mt-1.5 ${
                       isMe ? 'opacity-70' : 'text-neutral-500 dark:text-neutral-400'
@@ -401,9 +527,104 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
       {zoomedMessage && (
         <BigTextModal
           text={zoomedMessage.text}
+          translatedText={isTranslationActive ? zoomedMessage.translatedText : undefined}
+          initialShowOriginal={zoomedMessage.showOriginal}
+          sourceLang={zoomedMessage.sourceLang}
+          targetLang={zoomedMessage.targetLang || targetLanguage}
           sender={zoomedMessage.sender}
           onClose={() => setZoomedMessage(null)}
         />
+      )}
+
+      {/* Translation Settings Modal */}
+      {showTranslationModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in"
+        >
+          <div className="bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 border border-neutral-200 dark:border-neutral-800 rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-900">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center">
+                  <Languages className="w-4 h-4 text-emerald-500" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold">{t('translation')}</h3>
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{t('onDeviceNotice')}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTranslationModal(false)}
+                className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-400 hover:text-black dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Toggle switch: Enable / Disable */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
+              <div className="space-y-0.5">
+                <span className="text-sm font-bold">{t('enableTranslation')}</span>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  {isTranslationActive ? t('translationActive') : t('translationOff')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTranslationActive((prev) => !prev)}
+                className={`w-12 h-7 flex items-center rounded-full p-1 transition duration-200 ${
+                  isTranslationActive ? 'bg-emerald-500' : 'bg-neutral-300 dark:bg-neutral-700'
+                }`}
+                aria-label={t('enableTranslation')}
+              >
+                <div
+                  className={`bg-white w-5 h-5 rounded-full shadow-md transform transition duration-200 ${
+                    isTranslationActive ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Target Reading Language Selector */}
+            {isTranslationActive && (
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">
+                  {t('targetLanguage')}
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {SUPPORTED_TRANSLATION_LANGUAGES.map((lang) => {
+                    const isSelected = targetLanguage === lang.code
+                    return (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        onClick={() => setTargetLanguage(lang.code)}
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition active:scale-95 ${
+                          isSelected
+                            ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-black'
+                            : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-800 dark:text-neutral-200'
+                        }`}
+                      >
+                        <span className="text-base">{lang.flag}</span>
+                        <span className="truncate">{lang.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowTranslationModal(false)}
+              className="w-full py-3 bg-neutral-950 text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-sm transition"
+            >
+              {t('save')}
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Confirm End Modal */}

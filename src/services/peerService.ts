@@ -257,6 +257,7 @@ export class PeerService {
         sender: 'other',
         text: payload.text,
         timestamp: payload.timestamp,
+        sourceLang: payload.sourceLang,
       }
       this.events.onMessageReceived?.(msg)
     } else if (payload.type === 'typing') {
@@ -267,7 +268,7 @@ export class PeerService {
     }
   }
 
-  public sendMessage(text: string): ChatMessage | null {
+  public sendMessage(text: string, sourceLang?: string): ChatMessage | null {
     if (!this.connection || this.status !== 'connected') {
       console.warn('Cannot send message: connection not ready')
       return null
@@ -281,6 +282,7 @@ export class PeerService {
       sender: 'me',
       text: trimmed,
       timestamp: Date.now(),
+      sourceLang,
     }
 
     const payload: PeerMessagePayload = {
@@ -288,6 +290,7 @@ export class PeerService {
       id: message.id,
       text: message.text,
       timestamp: message.timestamp,
+      sourceLang,
     }
 
     try {

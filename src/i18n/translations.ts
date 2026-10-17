@@ -149,6 +149,23 @@ export const translations = {
     clearAllConfirmDesc: 'Se eliminarán permanentemente todas las conversaciones guardadas.',
     clearAllConfirmAction: 'Sí, borrar todo',
 
+    // Translation
+    translation: 'Traducción',
+    translationActive: 'Traducción activa',
+    translationOff: 'Sin traducción',
+    enableTranslation: 'Activar traducción',
+    disableTranslation: 'Desactivar traducción',
+    translateTo: 'Traducir a',
+    viewOriginal: 'Ver original',
+    viewTranslation: 'Ver traducción',
+    translatedBadge: 'Traducido',
+    originalBadge: 'Original',
+    targetLanguage: 'Tu idioma de lectura',
+    person1Lang: 'Idioma Persona 1',
+    person2Lang: 'Idioma Persona 2',
+    noTranslationOption: 'Sin traducción (mismo idioma)',
+    onDeviceNotice: '100% en el dispositivo',
+
     // Quick phrases
     quickPhrases: [
       'Hola 👋',
@@ -308,6 +325,23 @@ export const translations = {
     clearAllConfirmTitle: 'Delete all local data?',
     clearAllConfirmDesc: 'All saved conversations will be permanently deleted.',
     clearAllConfirmAction: 'Yes, delete all',
+
+    // Translation
+    translation: 'Translation',
+    translationActive: 'Translation active',
+    translationOff: 'Translation off',
+    enableTranslation: 'Enable translation',
+    disableTranslation: 'Disable translation',
+    translateTo: 'Translate to',
+    viewOriginal: 'View original',
+    viewTranslation: 'View translation',
+    translatedBadge: 'Translated',
+    originalBadge: 'Original',
+    targetLanguage: 'Reading language',
+    person1Lang: 'Person 1 Language',
+    person2Lang: 'Person 2 Language',
+    noTranslationOption: 'No translation (same language)',
+    onDeviceNotice: '100% on-device',
 
     // Quick phrases
     quickPhrases: [
