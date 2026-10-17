@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { X, ZoomIn, ZoomOut, Volume2, Copy, Check, Sun, Moon } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nContext.tsx'
 import { useTheme } from '../../theme/ThemeContext.tsx'
+import { copyToClipboard } from '../../utils/clipboard.ts'
 
 interface BigTextModalProps {
   text: string
@@ -35,12 +36,10 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
   ]
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
+    const success = await copyToClipboard(text)
+    if (success) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // Fallback
     }
   }
 

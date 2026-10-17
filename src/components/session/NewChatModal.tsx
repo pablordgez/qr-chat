@@ -13,6 +13,7 @@ import {
 import { PeerService } from '../../services/peerService.ts'
 import type { PeerErrorDetail } from '../../types/chat.ts'
 import { useI18n } from '../../i18n/I18nContext.tsx'
+import { copyToClipboard } from '../../utils/clipboard.ts'
 
 interface NewChatModalProps {
   onClose: () => void
@@ -82,12 +83,10 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
   const handleCopyLink = async () => {
     const url = getJoinUrl()
     if (!url) return
-    try {
-      await navigator.clipboard.writeText(url)
+    const success = await copyToClipboard(url)
+    if (success) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // Fallback
     }
   }
 
