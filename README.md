@@ -1,12 +1,12 @@
 # QR Chat
 
-Aplicación Web Progresiva (PWA) de comunicación accesible y anónima punto a punto (P2P), diseñada para eliminar barreras en conversaciones presenciales entre personas sordas y oyentes, o personas que no comparten el mismo idioma.
+Aplicación Web Progresiva (PWA) de comunicación accesible punto a punto (P2P) y sin registro, diseñada para eliminar barreras en conversaciones presenciales entre personas sordas y oyentes, o personas que no comparten el mismo idioma.
 
 ---
 
 ## 🌟 Características Principales
 
-- **Conexión Directa P2P Anónima:**
+- **Conexión Directa P2P sin Registro:**
   - Sin registros, cuentas ni servidores de base de datos intermedios.
   - Comunicación mediante WebRTC sobre la infraestructura de señalización de **PeerJS Cloud**.
   - El anfitrión genera un código QR; al escanearlo con la cámara del móvil, se inicia la sesión inmediatamente.
@@ -28,7 +28,7 @@ Aplicación Web Progresiva (PWA) de comunicación accesible y anónima punto a p
 
 - **Almacenamiento Local y Gestión de Contactos:**
   - Las sesiones se guardan exclusivamente en el dispositivo mediante **IndexedDB** (con fallback automático a `localStorage`).
-  - Las sesiones P2P finalizadas no se pueden retomar (conexiones anónimas efímeras), pero se conservan en el historial local.
+  - Las sesiones P2P finalizadas no se pueden retomar (conexiones efímeras), pero se conservan en el historial local.
   - Asignación y edición de nombres de contacto.
   - Vista agrupada por contacto (con recuento de mensajes y última fecha) o vista cronológica.
   - Eliminación individual de conversaciones o borrado total desde ajustes.

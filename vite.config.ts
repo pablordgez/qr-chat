@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'QR Chat - Comunicación Directa',
         short_name: 'QR Chat',
-        description: 'Chat P2P anónimo y accesible mediante código QR o modo pasar móvil',
+        description: 'Chat P2P accesible y sin registro mediante código QR o modo pasar móvil',
         theme_color: '#2563eb',
         background_color: '#0f172a',
         display: 'standalone',

@@ -21,7 +21,7 @@ export const translations = {
     searchPlaceholder: 'Buscar por contacto o mensaje...',
     emptyTitle: 'No tienes chats guardados aún',
     emptyDescription:
-      'Crea tu primer chat pulsando el botón superior y enseña el código QR a cualquier persona. Las conversaciones se guardan de forma anónima en tu dispositivo.',
+      'Crea tu primer chat pulsando el botón superior y enseña el código QR a cualquier persona. Las conversaciones se guardan solo en tu dispositivo.',
     tryPassPhoneDirectly: 'Probar modo "Pasarse el móvil" directamente',
     noSearchResults: 'No se encontraron conversaciones que coincidan con',
     unassignedContact: 'Sin contacto asignado',
@@ -65,7 +65,7 @@ export const translations = {
     connectingSecurely: 'Iniciando conexión segura...',
     connectingWithHost: 'Conectando con la otra persona...',
     establishingChannel: 'Estableciendo canal directo...',
-    anonymousP2PNotice: 'Conexión directa P2P anónima. No se guardará nada en servidores.',
+    anonymousP2PNotice: 'Conexión directa P2P sin cuentas. Los mensajes no se guardan en servidores, pero el otro dispositivo puede ver tu dirección IP.',
     connectionFailedTitle: 'No se pudo conectar',
     retryConnection: 'Reintentar conexión',
     cancelAndReturn: 'Volver a la lista de chats',
@@ -87,7 +87,7 @@ export const translations = {
     tapForBigText: 'Ver en grande 🔍',
     confirmEndChatTitle: '¿Finalizar esta conversación?',
     confirmEndChatDesc:
-      'La conversación se guardará en tu historial local. Las conexiones P2P son anónimas y no se pueden retomar una vez cerradas.',
+      'La conversación se guardará en tu historial local. Las conexiones P2P son efímeras y no se pueden retomar una vez cerradas.',
     confirmEndChatAction: 'Sí, finalizar y guardar',
     continueChatting: 'Continuar chateando',
 
@@ -203,7 +203,7 @@ export const translations = {
     searchPlaceholder: 'Search by contact or message...',
     emptyTitle: 'No saved chats yet',
     emptyDescription:
-      'Start your first chat by clicking the top button and showing the QR code to anyone. Conversations are stored anonymously on your device.',
+      'Start your first chat by clicking the top button and showing the QR code to anyone. Conversations are stored only on your device.',
     tryPassPhoneDirectly: 'Try "Pass the phone" mode directly',
     noSearchResults: 'No conversations found matching',
     unassignedContact: 'Unassigned contact',
@@ -246,7 +246,7 @@ export const translations = {
     connectingSecurely: 'Starting secure connection...',
     connectingWithHost: 'Connecting with the other person...',
     establishingChannel: 'Setting up direct channel...',
-    anonymousP2PNotice: 'Direct anonymous P2P connection. Nothing is stored on servers.',
+    anonymousP2PNotice: 'Direct P2P connection, no accounts. Messages are not stored on servers, but the other device can see your IP address.',
     connectionFailedTitle: 'Could not connect',
     retryConnection: 'Retry connection',
     cancelAndReturn: 'Back to chat list',
@@ -268,7 +268,7 @@ export const translations = {
     tapForBigText: 'View big 🔍',
     confirmEndChatTitle: 'End this conversation?',
     confirmEndChatDesc:
-      'The conversation will be saved to your local history. P2P sessions are anonymous and cannot be resumed once closed.',
+      'The conversation will be saved to your local history. P2P sessions are ephemeral and cannot be resumed once closed.',
     confirmEndChatAction: 'Yes, end and save',
     continueChatting: 'Continue chatting',
 

@@ -20,6 +20,17 @@ const ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ]
 
+export const MAX_MESSAGE_LENGTH = 4000
+const MAX_ID_LENGTH = 100
+const LANG_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/
+
+// randomUUID needs a secure context; the LAN HTTP fallback only has getRandomValues
+function randomHex(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID().replace(/-/g, '')
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export class PeerService {
   private peer: Peer | null = null
   private connection: DataConnection | null = null
@@ -30,6 +41,7 @@ export class PeerService {
   private connectionTimeoutTimer: ReturnType<typeof setTimeout> | null = null
   private retryCount: number = 0
   private maxRetries: number = 3
+  private guestAccepted: boolean = false
 
   constructor(events: PeerServiceEvents = {}) {
     this.events = events
@@ -79,8 +91,7 @@ export class PeerService {
 
     return new Promise((resolve, reject) => {
       try {
-        // Generate random clean ID
-        const generatedId = `qrchat-${Math.random().toString(36).substring(2, 9)}-${Date.now().toString(36)}`
+        const generatedId = `qrchat-${randomHex()}`
         const peer = new Peer(generatedId, {
           config: {
             iceServers: ICE_SERVERS,
@@ -110,6 +121,16 @@ export class PeerService {
         })
 
         peer.on('connection', (conn) => {
+          // Only one guest per chat: once a guest has joined, the chat can't be rejoined
+          if (this.guestAccepted || this.connection?.open) {
+            conn.close()
+            return
+          }
+          if (this.connection) {
+            const stale = this.connection
+            this.connection = null
+            stale.close()
+          }
           this.setupDataConnection(conn)
         })
 
@@ -158,7 +179,7 @@ export class PeerService {
 
     return new Promise((resolve, reject) => {
       try {
-        const guestId = `guest-${Math.random().toString(36).substring(2, 9)}-${Date.now().toString(36)}`
+        const guestId = `guest-${randomHex()}`
         const peer = new Peer(guestId, {
           config: {
             iceServers: ICE_SERVERS,
@@ -218,6 +239,8 @@ export class PeerService {
     this.connection = conn
 
     conn.on('open', () => {
+      if (this.connection !== conn) return
+      this.guestAccepted = true
       if (this.connectionTimeoutTimer) {
         clearTimeout(this.connectionTimeoutTimer)
         this.connectionTimeoutTimer = null
@@ -227,16 +250,21 @@ export class PeerService {
     })
 
     conn.on('data', (data) => {
+      if (this.connection !== conn) return
       this.handleIncomingData(data)
     })
 
     conn.on('close', () => {
+      if (this.connection !== conn) return
+      this.connection = null
       this.updateStatus('disconnected')
       this.events.onPeerDisconnected?.()
     })
 
     conn.on('error', (err) => {
+      if (this.connection !== conn) return
       console.warn('DataConnection error:', err)
+      this.connection = null
       const errorDetail: PeerErrorDetail = {
         code: 'ICE_FAILED',
         message: 'La conexión directa se ha interrumpido.',
@@ -249,15 +277,23 @@ export class PeerService {
 
   private handleIncomingData(data: unknown): void {
     if (!data || typeof data !== 'object') return
-    const payload = data as PeerMessagePayload
+    const payload = data as Record<string, unknown>
 
-    if (payload.type === 'text' && payload.text && payload.id && payload.timestamp) {
+    if (payload.type === 'text') {
+      const { id, timestamp, sourceLang } = payload
+      if (typeof payload.text !== 'string') return
+      const text = payload.text.trim()
+      if (!text || text.length > MAX_MESSAGE_LENGTH) return
+      if (typeof id !== 'string' || !id || id.length > MAX_ID_LENGTH) return
+      if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) return
+
       const msg: ChatMessage = {
-        id: payload.id,
+        id,
         sender: 'other',
-        text: payload.text,
-        timestamp: payload.timestamp,
-        sourceLang: payload.sourceLang,
+        text,
+        timestamp,
+        sourceLang:
+          typeof sourceLang === 'string' && LANG_PATTERN.test(sourceLang) ? sourceLang : undefined,
       }
       this.events.onMessageReceived?.(msg)
     } else if (payload.type === 'typing') {
@@ -275,10 +311,10 @@ export class PeerService {
     }
 
     const trimmed = text.trim()
-    if (!trimmed) return null
+    if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH) return null
 
     const message: ChatMessage = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      id: `msg-${randomHex()}`,
       sender: 'me',
       text: trimmed,
       timestamp: Date.now(),
@@ -395,5 +431,6 @@ export class PeerService {
       this.peer = null
     }
     this.peerId = null
+    this.guestAccepted = false
   }
 }
