@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant high-contrast (&:where(.high-contrast, .high-contrast *));
 
 :root {
   color-scheme: light dark;
@@ -20,7 +21,7 @@ body,
 }
 
 body {
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
@@ -29,6 +30,28 @@ body {
 .selectable-text {
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* HIGH CONTRAST (YELLOW ON BLACK) GLOBAL STYLES */
+html.high-contrast {
+  color-scheme: dark;
+}
+
+html.high-contrast body {
+  background-color: #000000 !important;
+  color: #fde047 !important;
+}
+
+html.high-contrast input,
+html.high-contrast textarea {
+  background-color: #000000 !important;
+  color: #fde047 !important;
+  border-color: #fde047 !important;
+}
+
+html.high-contrast input::placeholder,
+html.high-contrast textarea::placeholder {
+  color: #a1a1aa !important;
 }
 
 /* Custom scrollbars */

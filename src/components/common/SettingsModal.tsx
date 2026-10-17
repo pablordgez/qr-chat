@@ -8,7 +8,7 @@ import {
   Trash2,
   Check,
   Shield,
-  Info,
+  Eye,
 } from 'lucide-react'
 import { useI18n, type LocalePreference } from '../../i18n/I18nContext.tsx'
 import { useTheme, type ThemeMode } from '../../theme/ThemeContext.tsx'
@@ -101,10 +101,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onDataCle
             </div>
           </section>
 
-          {/* THEME SETTINGS (BLACK & WHITE MINIMALISTIC) */}
+          {/* THEME SETTINGS (BLACK & WHITE + HIGH CONTRAST) */}
           <section className="space-y-3">
             <div className="flex items-center gap-2 font-semibold">
-              {effectiveTheme === 'dark' ? (
+              {effectiveTheme === 'high-contrast' ? (
+                <Eye className="w-4 h-4 text-yellow-400" />
+              ) : effectiveTheme === 'dark' ? (
                 <Moon className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
               ) : (
                 <Sun className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />
@@ -112,7 +114,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onDataCle
               <span>{t('themeSection')}</span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {[
                 {
                   id: 'system' as ThemeMode,
@@ -129,6 +131,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onDataCle
                   label: t('themeLight'),
                   icon: Sun,
                 },
+                {
+                  id: 'high-contrast' as ThemeMode,
+                  label: t('themeHighContrast'),
+                  icon: Eye,
+                },
               ].map((item) => {
                 const isSelected = themeMode === item.id
                 const Icon = item.icon
@@ -137,13 +144,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onDataCle
                     key={item.id}
                     type="button"
                     onClick={() => setThemeMode(item.id)}
-                    className={`flex flex-col items-center justify-center p-3 rounded-2xl border text-xs gap-2 transition active:scale-95 ${
+                    className={`flex items-center justify-center p-3 rounded-2xl border text-xs gap-2 transition active:scale-95 ${
                       isSelected
-                        ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-black font-semibold shadow-sm'
+                        ? item.id === 'high-contrast'
+                          ? 'border-yellow-400 bg-black text-yellow-300 font-bold shadow-sm'
+                          : 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-black font-semibold shadow-sm'
                         : 'border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700 text-neutral-700 dark:text-neutral-300'
                     }`}
                   >
-                    <Icon className="w-5 h-5" />
+                    <Icon className="w-4 h-4" />
                     <span className="text-[11px] text-center leading-tight">{item.label}</span>
                   </button>
                 )
@@ -176,18 +185,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onDataCle
                 <span>{t('clearAllData')}</span>
               </button>
             )}
-          </section>
-
-          {/* ABOUT APP */}
-          <section className="space-y-2 pt-2 border-t border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500 dark:text-neutral-400">
-            <div className="flex items-center gap-1.5 font-semibold text-neutral-700 dark:text-neutral-300">
-              <Info className="w-3.5 h-3.5" />
-              <span>{t('aboutApp')}</span>
-            </div>
-            <p className="leading-relaxed">{t('aboutAppDesc')}</p>
-            <p className="text-[11px] pt-1 opacity-70">
-              {t('version')}: 1.0.0 • PeerJS Cloud WebRTC
-            </p>
           </section>
         </div>
       </div>

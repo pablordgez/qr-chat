@@ -4,11 +4,9 @@ import {
   RotateCw,
   Columns,
   Smartphone,
-  User,
   ArrowLeft,
   Edit2,
   Check,
-  Save,
 } from 'lucide-react'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
 import { saveChatSession } from '../../services/storage.ts'
@@ -76,42 +74,22 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
       if (sender === 'me') setInputTextMe('')
       else setInputTextOther('')
     }
-
-    if (viewMode === 'turn-based') {
-      setCurrentTurn(sender === 'me' ? 'other' : 'me')
-    }
+    // Turn is NOT changed automatically, user controls when to pass the phone
   }
 
   const toggleTurn = () => {
     setCurrentTurn((prev) => (prev === 'me' ? 'other' : 'me'))
   }
 
-  const handleFinishAndExit = async () => {
-    if (messages.length > 0) {
-      const session: ChatSession = {
-        id: sessionIdRef.current,
-        title: contactName.trim() || `${t('passPhoneTitle')} ${new Date(sessionCreatedAtRef.current).toLocaleDateString([], { day: 'numeric', month: 'short' })}`,
-        contactName: contactName.trim() || undefined,
-        createdAt: sessionCreatedAtRef.current,
-        endedAt: Date.now(),
-        mode: 'face-to-face',
-        messages,
-      }
-      await saveChatSession(session)
-    }
-    onBackToHome()
-  }
-
   return (
     <div className="flex flex-col h-[calc(100svh-65px)] max-w-3xl mx-auto w-full bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
-      {/* Top action header */}
-      <div className="bg-white dark:bg-black border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-2">
+      {/* Top Header: Simple and clean without redundant save button */}
+      <div className="bg-white dark:bg-black border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-3">
         <button
           type="button"
-          onClick={handleFinishAndExit}
+          onClick={onBackToHome}
           className="p-2 -ml-2 text-neutral-500 hover:text-black dark:text-neutral-400 dark:hover:text-white rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-900 transition"
           aria-label={t('cancelAndReturn')}
-          title={t('save')}
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
@@ -158,68 +136,42 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
               </button>
             </div>
           )}
-          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-            {t('offlineBadge')}
-          </span>
         </div>
 
-        {/* Mode switch & Save */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              setViewMode((prev) => (prev === 'turn-based' ? 'split-screen' : 'turn-based'))
-            }
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 text-xs font-semibold text-neutral-800 dark:text-neutral-200 transition"
-          >
-            {viewMode === 'turn-based' ? (
-              <>
-                <Columns className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-400" />
-                <span className="hidden sm:inline">{t('splitMode')}</span>
-              </>
-            ) : (
-              <>
-                <Smartphone className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-400" />
-                <span className="hidden sm:inline">{t('turnMode')}</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleFinishAndExit}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 text-xs font-bold shadow-sm transition active:scale-95"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{t('save')}</span>
-          </button>
-        </div>
+        {/* Mode switch */}
+        <button
+          type="button"
+          onClick={() =>
+            setViewMode((prev) => (prev === 'turn-based' ? 'split-screen' : 'turn-based'))
+          }
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-700 bg-neutral-100 dark:bg-neutral-900 text-xs font-semibold text-neutral-800 dark:text-neutral-200 transition active:scale-95"
+        >
+          {viewMode === 'turn-based' ? (
+            <>
+              <Columns className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-400" />
+              <span>{t('splitMode')}</span>
+            </>
+          ) : (
+            <>
+              <Smartphone className="w-3.5 h-3.5 text-neutral-600 dark:text-neutral-400" />
+              <span>{t('turnMode')}</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* VIEW MODE 1: TURN-BASED (PASS THE PHONE) */}
       {viewMode === 'turn-based' && (
         <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Turn status indicator banner */}
+          {/* Turn status indicator: clean, without duplicate button */}
           <div
-            className={`px-4 py-2 text-center text-xs font-bold flex items-center justify-between border-b transition ${
+            className={`px-4 py-2.5 text-center text-xs font-bold border-b transition ${
               currentTurn === 'me'
                 ? 'bg-neutral-100 text-neutral-900 border-neutral-200 dark:bg-neutral-900 dark:text-neutral-100 dark:border-neutral-800'
                 : 'bg-neutral-900 text-white border-neutral-800 dark:bg-neutral-800 dark:text-white dark:border-neutral-700'
             }`}
           >
-            <div className="flex items-center gap-2">
-              <User className="w-4 h-4" />
-              <span>{currentTurn === 'me' ? t('yourTurn') : t('otherTurn')}</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={toggleTurn}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-current/30 hover:bg-current/10 text-xs font-semibold active:scale-95 transition"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span>{t('changeTurn')}</span>
-            </button>
+            <span>{currentTurn === 'me' ? t('yourTurn') : t('otherTurn')}</span>
           </div>
 
           {/* Messages list */}
@@ -284,8 +236,8 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
             ))}
           </div>
 
-          {/* Input & Turn Switch Button */}
-          <div className="bg-white dark:bg-black border-t border-neutral-200 dark:border-neutral-800 p-3 space-y-2">
+          {/* Input & ONE Big Turn Button */}
+          <div className="bg-white dark:bg-black border-t border-neutral-200 dark:border-neutral-800 p-3 space-y-2.5">
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -313,12 +265,13 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
               </button>
             </form>
 
+            {/* ONE PROMINENT BIG BUTTON TO PASS THE PHONE */}
             <button
               type="button"
               onClick={toggleTurn}
-              className="w-full py-2.5 px-3 rounded-xl border border-neutral-300 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 bg-neutral-50 dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 text-xs font-bold flex items-center justify-center gap-2 transition active:scale-98"
+              className="w-full py-4 px-4 rounded-2xl bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 text-sm font-extrabold flex items-center justify-center gap-2.5 shadow-md transition active:scale-[0.98]"
             >
-              <RotateCw className="w-4 h-4 text-amber-500" />
+              <RotateCw className="w-5 h-5" />
               <span>{currentTurn === 'me' ? t('passPhoneDoneP1') : t('passPhoneDoneP2')}</span>
             </button>
           </div>

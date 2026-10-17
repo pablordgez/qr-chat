@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X, ZoomIn, ZoomOut, Volume2, Copy, Check, Sun, Moon } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nContext.tsx'
+import { useTheme } from '../../theme/ThemeContext.tsx'
 
 interface BigTextModalProps {
   text: string
@@ -8,12 +9,10 @@ interface BigTextModalProps {
   sender?: 'me' | 'other'
 }
 
-type ContrastTheme = 'black' | 'white' | 'high-contrast-yellow'
-
 export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sender }) => {
   const { t, effectiveLanguage } = useI18n()
+  const { effectiveTheme, cycleTheme } = useTheme()
   const [fontSizeLevel, setFontSizeLevel] = useState<number>(2)
-  const [theme, setTheme] = useState<ContrastTheme>('black')
   const [copied, setCopied] = useState<boolean>(false)
   const [hasSpeech] = useState<boolean>(
     () => typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -35,12 +34,6 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
     'text-6xl md:text-8xl',
   ]
 
-  const cycleTheme = () => {
-    if (theme === 'black') setTheme('white')
-    else if (theme === 'white') setTheme('high-contrast-yellow')
-    else setTheme('black')
-  }
-
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(text)
@@ -61,10 +54,10 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
   }
 
   const themeClasses = {
-    black: 'bg-black text-white',
-    white: 'bg-white text-black',
-    'high-contrast-yellow': 'bg-black text-yellow-300 font-extrabold',
-  }[theme]
+    dark: 'bg-black text-white',
+    light: 'bg-white text-black',
+    'high-contrast': 'bg-black text-yellow-300 font-extrabold',
+  }[effectiveTheme]
 
   return (
     <div
@@ -106,7 +99,7 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
             <ZoomIn className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
 
-          {/* Contrast theme toggle */}
+          {/* Global Theme Toggle (Light / Dark / High-Contrast) */}
           <button
             type="button"
             onClick={cycleTheme}
@@ -114,12 +107,14 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
             aria-label={t('toggleContrast')}
             title={t('toggleContrast')}
           >
-            {theme === 'black' ? (
+            {effectiveTheme === 'light' ? (
               <Sun className="w-5 h-5 sm:w-6 sm:h-6" />
-            ) : theme === 'white' ? (
-              <span className="text-xs font-bold px-1 py-0.5 border border-current rounded">HC</span>
-            ) : (
+            ) : effectiveTheme === 'dark' ? (
               <Moon className="w-5 h-5 sm:w-6 sm:h-6" />
+            ) : (
+              <span className="text-xs font-black px-1.5 py-0.5 border-2 border-current rounded text-yellow-300">
+                HC
+              </span>
             )}
           </button>
 

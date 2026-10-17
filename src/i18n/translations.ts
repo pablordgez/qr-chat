@@ -11,6 +11,7 @@ export const translations = {
     installApp: 'Instalar App',
     settings: 'Ajustes',
     about: 'Información y accesibilidad',
+    toggleThemeDirect: 'Cambiar tema (Claro / Oscuro / Alto contraste)',
 
     // Home / Chat List
     createNewChat: 'Crear nuevo chat',
@@ -99,15 +100,15 @@ export const translations = {
     otherTurn: 'Turno de la otra persona (Persona 2)',
     changeTurn: 'Cambiar turno',
     passPhoneEmptyDesc:
-      'Escribe tu mensaje, muéstralo o pásale el teléfono a la otra persona para que escriba su respuesta. Toca cualquier mensaje para ampliarlo.',
+      'Escribe tu mensaje y pulsa el botón grande para pasar el turno. Toca cualquier mensaje para ampliarlo.',
     person1You: 'Persona 1 (Tú)',
     person2Other: 'Persona 2',
     person2FacingYou: 'Persona 2 (Frente a ti)',
     writeYourMessage: 'Escribe tu mensaje (Persona 1)...',
     writeOtherMessage: 'Escribe la respuesta (Persona 2)...',
     writeHere: 'Escribe aquí...',
-    passPhoneDoneP1: '📱 He terminado: pasar teléfono a Persona 2',
-    passPhoneDoneP2: '📱 He terminado: devolver teléfono a Persona 1',
+    passPhoneDoneP1: '📱 He terminado: pasar turno a Persona 2',
+    passPhoneDoneP2: '📱 He terminado: pasar turno a Persona 1',
 
     // Archived Chat Viewer
     archivedChatTitle: 'Chat guardado',
@@ -140,16 +141,13 @@ export const translations = {
     themeSystem: 'Predeterminado del sistema',
     themeDark: 'Oscuro (Black)',
     themeLight: 'Claro (White)',
+    themeHighContrast: 'Alto contraste (Yellow)',
     dataSection: 'Almacenamiento local',
     dataDesc: 'Tus conversaciones se guardan exclusivamente en el navegador de este dispositivo.',
     clearAllData: 'Borrar todas las conversaciones',
     clearAllConfirmTitle: '¿Borrar todos los datos locales?',
     clearAllConfirmDesc: 'Se eliminarán permanentemente todas las conversaciones guardadas.',
     clearAllConfirmAction: 'Sí, borrar todo',
-    aboutApp: 'Acerca de QR Chat',
-    aboutAppDesc:
-      'Aplicación web progresiva diseñada para romper barreras de comunicación entre personas sordas y oyentes, o personas con distintos idiomas, mediante chats directos P2P o modo pasar móvil.',
-    version: 'Versión',
 
     // Quick phrases
     quickPhrases: [
@@ -174,6 +172,7 @@ export const translations = {
     installApp: 'Install App',
     settings: 'Settings',
     about: 'About & accessibility',
+    toggleThemeDirect: 'Toggle theme (Light / Dark / High contrast)',
 
     // Home / Chat List
     createNewChat: 'Create new chat',
@@ -261,15 +260,15 @@ export const translations = {
     otherTurn: 'Other person’s turn (Person 2)',
     changeTurn: 'Switch turn',
     passPhoneEmptyDesc:
-      'Type your message, show it or pass the phone to the other person to type their reply. Tap any message to zoom.',
+      'Type your message and tap the large button to pass the turn. Tap any message to zoom.',
     person1You: 'Person 1 (You)',
     person2Other: 'Person 2',
     person2FacingYou: 'Person 2 (Facing you)',
     writeYourMessage: 'Type your message (Person 1)...',
     writeOtherMessage: 'Type your reply (Person 2)...',
     writeHere: 'Type here...',
-    passPhoneDoneP1: '📱 Done: pass phone to Person 2',
-    passPhoneDoneP2: '📱 Done: return phone to Person 1',
+    passPhoneDoneP1: '📱 Done: pass turn to Person 2',
+    passPhoneDoneP2: '📱 Done: pass turn to Person 1',
 
     // Archived Chat Viewer
     archivedChatTitle: 'Saved chat',
@@ -302,16 +301,13 @@ export const translations = {
     themeSystem: 'System default',
     themeDark: 'Dark (Black)',
     themeLight: 'Light (White)',
+    themeHighContrast: 'High contrast (Yellow)',
     dataSection: 'Local storage',
     dataDesc: 'Your conversations are stored exclusively in this device’s browser.',
     clearAllData: 'Delete all conversations',
     clearAllConfirmTitle: 'Delete all local data?',
     clearAllConfirmDesc: 'All saved conversations will be permanently deleted.',
     clearAllConfirmAction: 'Yes, delete all',
-    aboutApp: 'About QR Chat',
-    aboutAppDesc:
-      'Progressive web app designed to bridge communication gaps for deaf and hard-of-hearing individuals, or people speaking different languages, via direct P2P chats or pass-the-phone mode.',
-    version: 'Version',
 
     // Quick phrases
     quickPhrases: [
