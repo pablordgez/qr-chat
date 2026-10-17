@@ -15,10 +15,11 @@ export const BigTextModal: React.FC<BigTextModalProps> = ({ text, onClose, sende
   const [fontSizeLevel, setFontSizeLevel] = useState<number>(2)
   const [theme, setTheme] = useState<ContrastTheme>('black')
   const [copied, setCopied] = useState<boolean>(false)
-  const [hasSpeech, setHasSpeech] = useState<boolean>(false)
+  const [hasSpeech] = useState<boolean>(
+    () => typeof window !== 'undefined' && 'speechSynthesis' in window
+  )
 
   useEffect(() => {
-    setHasSpeech(typeof window !== 'undefined' && 'speechSynthesis' in window)
     const originalOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
