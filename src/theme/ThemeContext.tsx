@@ -21,7 +21,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (saved === 'dark' || saved === 'light' || saved === 'system' || saved === 'high-contrast') {
       return saved
     }
-    return 'system'
+    return 'dark'
   })
 
   const [systemIsDark, setSystemIsDark] = useState<boolean>(() => {

@@ -15,9 +15,23 @@ import type { ChatSession } from './types/chat.ts'
 type ActiveView = 'home' | 'active_chat' | 'guest_connecting' | 'face_to_face' | 'archived_chat'
 
 function MainContent() {
-  const [activeView, setActiveView] = useState<ActiveView>('home')
+  const [activeView, setActiveView] = useState<ActiveView>(() => {
+    if (typeof window !== 'undefined') {
+      const search = window.location.search || ''
+      const hash = window.location.hash || ''
+      if (search.includes('view=face_to_face') || hash.includes('face_to_face')) return 'face_to_face'
+    }
+    return 'home'
+  })
   const [chats, setChats] = useState<ChatSession[]>([])
-  const [showNewChatModal, setShowNewChatModal] = useState<boolean>(false)
+  const [showNewChatModal, setShowNewChatModal] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const search = window.location.search || ''
+      const hash = window.location.hash || ''
+      if (search.includes('modal=qr') || hash.includes('qr')) return true
+    }
+    return false
+  })
   const [targetJoinPeerId, setTargetJoinPeerId] = useState<string | null>(null)
   const [activePeerService, setActivePeerService] = useState<PeerService | null>(null)
   const [isHost, setIsHost] = useState<boolean>(false)
@@ -37,7 +51,7 @@ function MainContent() {
     refreshChats()
   }, [refreshChats])
 
-  // Parse URL hash for #join=<peerId>
+  // Parse URL hash for #join=<peerId> or screenshot views
   const checkUrlHashForJoin = useCallback(() => {
     if (typeof window === 'undefined') return
     const hash = window.location.hash
@@ -48,6 +62,10 @@ function MainContent() {
         setTargetJoinPeerId(peerId)
         setActiveView('guest_connecting')
       }
+    } else if (hash.includes('face_to_face')) {
+      setActiveView('face_to_face')
+    } else if (hash.includes('qr')) {
+      setShowNewChatModal(true)
     }
   }, [])
 
@@ -112,7 +130,7 @@ function MainContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-50">
       <Header onGoHome={handleGoHome} onDataCleared={refreshChats} />
 
       <main className="flex-1 flex flex-col">

@@ -38,7 +38,7 @@ export const Header: React.FC<HeaderProps> = ({ onGoHome, onDataCleared }) => {
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-black/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 px-4 py-3 transition-colors">
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 px-4 py-3">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           {/* Logo & Brand (No P2P tag) */}
           <button

@@ -29,7 +29,27 @@ type PassPhoneViewMode = 'turn-based' | 'split-screen'
 
 export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) => {
   const { t, effectiveLanguage } = useI18n()
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    if (typeof window !== 'undefined' && window.location.hash.includes('demo')) {
+      return [
+        {
+          id: 'demo-1',
+          text: 'Hello! Can you help me find the nearest train station?',
+          translatedText: '¡Hola! ¿Puedes ayudarme a encontrar la estación de tren más cercana?',
+          sender: 'me',
+          timestamp: Date.now() - 120000,
+        },
+        {
+          id: 'demo-2',
+          text: '¡Claro! Camina dos calles hacia el norte y gira a la derecha.',
+          translatedText: 'Sure! Walk two blocks north and turn right.',
+          sender: 'other',
+          timestamp: Date.now() - 60000,
+        },
+      ]
+    }
+    return []
+  })
   const [currentTurn, setCurrentTurn] = useState<'me' | 'other'>('me')
   const [viewMode, setViewMode] = useState<PassPhoneViewMode>('turn-based')
   const [inputTextMe, setInputTextMe] = useState<string>('')
@@ -185,9 +205,9 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
   const p2Obj = SUPPORTED_TRANSLATION_LANGUAGES.find((l) => l.code === person2Lang)
 
   return (
-    <div className="flex flex-col h-[calc(100svh-65px)] max-w-3xl mx-auto w-full bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
+    <div className="flex flex-col h-[calc(100svh-65px)] max-w-3xl mx-auto w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-50">
       {/* Top Header */}
-      <div className="bg-white dark:bg-black border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+      <div className="bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onBackToHome}
