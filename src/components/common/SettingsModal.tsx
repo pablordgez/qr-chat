@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useI18n, type LocalePreference } from '../../i18n/I18nContext.tsx'
 import { useTheme, type ThemeMode } from '../../theme/ThemeContext.tsx'
-import { getAllChats, deleteChatSession } from '../../services/storage.ts'
+import { clearAllChats } from '../../services/storage.ts'
 
 interface SettingsModalProps {
   onClose: () => void
@@ -27,10 +27,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onDataCle
 
   const handleClearAllData = async () => {
     try {
-      const chats = await getAllChats()
-      for (const chat of chats) {
-        await deleteChatSession(chat.id)
-      }
+      await clearAllChats()
       setShowClearConfirm(false)
       setClearedNotice(true)
       onDataCleared?.()
@@ -173,7 +170,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onDataCle
             {clearedNotice ? (
               <div className="p-3 bg-neutral-100 dark:bg-neutral-900 text-xs text-neutral-900 dark:text-neutral-100 rounded-2xl border border-neutral-300 dark:border-neutral-700 font-medium flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span>Conversaciones eliminadas con éxito.</span>
+                <span>{t('dataClearedSuccess')}</span>
               </div>
             ) : (
               <button

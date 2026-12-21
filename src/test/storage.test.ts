@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
+  LOCAL_STORAGE_KEY,
   groupChatsByContact,
   getAllChats,
   saveChatSession,
   getChatById,
   deleteChatSession,
+  clearAllChats,
   updateChatContactName,
 } from '../services/storage.ts'
 import type { ChatSession } from '../types/chat.ts'
@@ -96,5 +98,24 @@ describe('Storage service', () => {
     await deleteChatSession('session-101')
     const deleted = await getChatById('session-101')
     expect(deleted).toBeUndefined()
+  })
+
+  it('clears all chats including localStorage fallback and handles corrupted entries safely', async () => {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify([{ bad: true }, null, 'corrupt']))
+    expect(await getAllChats()).toEqual([])
+
+    const session: ChatSession = {
+      id: 'session-202',
+      title: 'Chat temporal',
+      createdAt: Date.now(),
+      mode: 'p2p',
+      messages: [{ id: 'm1', sender: 'me', text: 'Hola', timestamp: Date.now() }],
+    }
+    await saveChatSession(session)
+    expect(await getAllChats()).toHaveLength(1)
+
+    await clearAllChats()
+    expect(localStorage.getItem(LOCAL_STORAGE_KEY)).toBeNull()
+    expect(await getAllChats()).toEqual([])
   })
 })

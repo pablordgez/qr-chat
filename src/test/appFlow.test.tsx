@@ -8,9 +8,10 @@ import type { ChatSession } from '../types/chat.ts'
 vi.mock('peerjs', () => {
   return {
     Peer: class MockPeer {
-      id = 'mock-qrchat-id-123'
+      id = 'qrchat-0123456789abcdef0123456789abcdef'
       callbacks: Record<string, ((...args: unknown[]) => void)[]> = {}
       destroyed = false
+      disconnected = false
 
       constructor(_id?: string) {
         setTimeout(() => {
@@ -31,6 +32,10 @@ vi.mock('peerjs', () => {
           send: vi.fn(),
           close: vi.fn(),
         }
+      }
+
+      disconnect() {
+        this.disconnected = true
       }
 
       destroy() {
@@ -62,6 +67,26 @@ describe('App Flow & Accessibility', () => {
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
+  })
+
+  it('joins via #join=qrchat-... without opening the host QR modal', async () => {
+    window.location.hash = '#join=qrchat-0123456789abcdef0123456789abcdef'
+    render(<App />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/Uniendo al chat|Joining chat/i)).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('ignores malformed or invalid #join hashes safely without crashing', async () => {
+    window.location.hash = '#join=%E0%A4%A'
+    render(<App />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Crear nuevo chat|Create new chat/i })).toBeInTheDocument()
+    })
+    expect(window.location.hash).toBe('')
   })
 
   it('displays past saved chats, allows tapping a message to open BigTextModal zoom', async () => {

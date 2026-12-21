@@ -211,6 +211,10 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                   {t('qrInstructions')}
                 </p>
 
+                <p className="text-[11px] text-neutral-400 dark:text-neutral-500 max-w-xs leading-relaxed">
+                  {t('anonymousP2PNotice')}
+                </p>
+
                 {/* Quick actions: Copy link & Share */}
                 <div className="flex items-center gap-2 w-full pt-1">
                   <button

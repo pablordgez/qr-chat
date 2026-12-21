@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import type { ChatSession } from '../../types/chat.ts'
 import {
+  MAX_CONTACT_NAME_LENGTH,
   groupChatsByContact,
   deleteChatSession,
   updateChatContactName,
@@ -394,6 +395,7 @@ const ChatCardItem: React.FC<ChatCardItemProps> = ({
               <input
                 type="text"
                 value={tempContactName}
+                maxLength={MAX_CONTACT_NAME_LENGTH}
                 onChange={(e) => onTempContactChange(e.target.value)}
                 placeholder={t('contactNamePlaceholder')}
                 autoFocus

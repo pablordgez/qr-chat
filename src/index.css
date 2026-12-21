@@ -21,9 +21,16 @@ body,
 }
 
 body {
+  background-color: #ffffff;
+  color: #0a0a0a;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
+}
+
+html.dark body {
+  background-color: #0a0a0a;
+  color: #ffffff;
 }
 
 .selectable-text {

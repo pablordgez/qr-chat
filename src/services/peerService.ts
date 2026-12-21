@@ -21,6 +21,12 @@ const ICE_SERVERS = [
 ]
 
 export const MAX_MESSAGE_LENGTH = 4000
+export const MAX_INCOMING_MESSAGES = 1000
+export const RATE_LIMIT_WINDOW_MS = 5000
+export const RATE_LIMIT_MAX_MESSAGES = 20
+export const WAITING_SESSION_TIMEOUT_MS = 10 * 60 * 1000
+export const HOST_PEER_ID_PATTERN = /^qrchat-[0-9a-f]{32}$/i
+
 const MAX_ID_LENGTH = 100
 const LANG_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/
 
@@ -38,10 +44,14 @@ export class PeerService {
   private status: PeerConnectionStatus = 'idle'
   private peerId: string | null = null
   private isHost: boolean = false
+  private initTimeoutTimer: ReturnType<typeof setTimeout> | null = null
+  private waitingTimeoutTimer: ReturnType<typeof setTimeout> | null = null
   private connectionTimeoutTimer: ReturnType<typeof setTimeout> | null = null
   private retryCount: number = 0
   private maxRetries: number = 3
   private guestAccepted: boolean = false
+  private receivedMessageCount: number = 0
+  private incomingMessageTimestamps: number[] = []
 
   constructor(events: PeerServiceEvents = {}) {
     this.events = events
@@ -66,6 +76,21 @@ export class PeerService {
   private updateStatus(status: PeerConnectionStatus, error?: PeerErrorDetail): void {
     this.status = status
     this.events.onStatusChange?.(status, error)
+  }
+
+  private clearTimers(): void {
+    if (this.initTimeoutTimer) {
+      clearTimeout(this.initTimeoutTimer)
+      this.initTimeoutTimer = null
+    }
+    if (this.waitingTimeoutTimer) {
+      clearTimeout(this.waitingTimeoutTimer)
+      this.waitingTimeoutTimer = null
+    }
+    if (this.connectionTimeoutTimer) {
+      clearTimeout(this.connectionTimeoutTimer)
+      this.connectionTimeoutTimer = null
+    }
   }
 
   /**
@@ -100,8 +125,9 @@ export class PeerService {
         })
         this.peer = peer
 
-        const initTimeout = setTimeout(() => {
-          if (this.status === 'initializing') {
+        this.initTimeoutTimer = setTimeout(() => {
+          if (this.peer === peer && this.status === 'initializing') {
+            this.cleanup()
             const err: PeerErrorDetail = {
               code: 'CONNECTION_TIMEOUT',
               message: 'El servidor de señalización está tardando demasiado en responder.',
@@ -114,13 +140,36 @@ export class PeerService {
         }, 15000)
 
         peer.on('open', (id) => {
-          clearTimeout(initTimeout)
+          if (this.peer !== peer) return
+          if (this.initTimeoutTimer) {
+            clearTimeout(this.initTimeoutTimer)
+            this.initTimeoutTimer = null
+          }
           this.peerId = id
           this.updateStatus('waiting_for_peer')
+
+          // Expire unattended QR codes so stale links do not remain open indefinitely
+          this.waitingTimeoutTimer = setTimeout(() => {
+            if (this.peer === peer && !this.guestAccepted && this.status === 'waiting_for_peer') {
+              this.cleanup()
+              const err: PeerErrorDetail = {
+                code: 'CONNECTION_TIMEOUT',
+                message: 'El código QR ha caducado por inactividad. Genera uno nuevo para conectar.',
+                recoverable: true,
+                suggestFaceToFace: true,
+              }
+              this.updateStatus('error', err)
+            }
+          }, WAITING_SESSION_TIMEOUT_MS)
+
           resolve(id)
         })
 
         peer.on('connection', (conn) => {
+          if (this.peer !== peer) {
+            conn.close()
+            return
+          }
           // Only one guest per chat: once a guest has joined, the chat can't be rejoined
           if (this.guestAccepted || this.connection?.open) {
             conn.close()
@@ -135,12 +184,17 @@ export class PeerService {
         })
 
         peer.on('error', (err) => {
-          clearTimeout(initTimeout)
+          if (this.peer !== peer) return
+          if (this.initTimeoutTimer) {
+            clearTimeout(this.initTimeoutTimer)
+            this.initTimeoutTimer = null
+          }
           this.handlePeerError(err)
           reject(err)
         })
 
         peer.on('disconnected', () => {
+          if (this.peer !== peer || this.guestAccepted) return
           this.attemptPeerReconnect()
         })
       } catch (err) {
@@ -163,6 +217,17 @@ export class PeerService {
     this.cleanup()
     this.isHost = false
     this.retryCount = 0
+
+    if (!HOST_PEER_ID_PATTERN.test(targetPeerId)) {
+      const err: PeerErrorDetail = {
+        code: 'PEER_UNAVAILABLE',
+        message: 'El código QR o enlace del chat no es válido.',
+        recoverable: false,
+        suggestFaceToFace: true,
+      }
+      this.updateStatus('error', err)
+      throw new Error(err.message)
+    }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const err: PeerErrorDetail = {
@@ -188,7 +253,26 @@ export class PeerService {
         })
         this.peer = peer
 
+        this.initTimeoutTimer = setTimeout(() => {
+          if (this.peer === peer && this.status === 'initializing') {
+            this.cleanup()
+            const err: PeerErrorDetail = {
+              code: 'CONNECTION_TIMEOUT',
+              message: 'El servidor de señalización está tardando demasiado en responder.',
+              recoverable: true,
+              suggestFaceToFace: true,
+            }
+            this.updateStatus('error', err)
+            reject(new Error(err.message))
+          }
+        }, 15000)
+
         peer.on('open', (id) => {
+          if (this.peer !== peer) return
+          if (this.initTimeoutTimer) {
+            clearTimeout(this.initTimeoutTimer)
+            this.initTimeoutTimer = null
+          }
           this.peerId = id
           this.updateStatus('connecting')
 
@@ -199,7 +283,8 @@ export class PeerService {
           this.setupDataConnection(conn)
 
           this.connectionTimeoutTimer = setTimeout(() => {
-            if (this.status !== 'connected') {
+            if (this.peer === peer && this.status !== 'connected') {
+              this.cleanup()
               const err: PeerErrorDetail = {
                 code: 'CONNECTION_TIMEOUT',
                 message: 'No se pudo establecer la conexión directa con el otro móvil a tiempo.',
@@ -207,7 +292,6 @@ export class PeerService {
                 suggestFaceToFace: true,
               }
               this.updateStatus('error', err)
-              reject(new Error(err.message))
             }
           }, 18000)
 
@@ -215,11 +299,17 @@ export class PeerService {
         })
 
         peer.on('error', (err) => {
+          if (this.peer !== peer) return
+          if (this.initTimeoutTimer) {
+            clearTimeout(this.initTimeoutTimer)
+            this.initTimeoutTimer = null
+          }
           this.handlePeerError(err)
           reject(err)
         })
 
         peer.on('disconnected', () => {
+          if (this.peer !== peer || this.guestAccepted) return
           this.attemptPeerReconnect()
         })
       } catch (err) {
@@ -241,11 +331,24 @@ export class PeerService {
     conn.on('open', () => {
       if (this.connection !== conn) return
       this.guestAccepted = true
-      if (this.connectionTimeoutTimer) {
-        clearTimeout(this.connectionTimeoutTimer)
-        this.connectionTimeoutTimer = null
-      }
+      this.clearTimers()
       this.retryCount = 0
+
+      // Close signaling socket once direct WebRTC DataConnection is established
+      // so no third party can probe or signal this peer while chatting
+      if (
+        this.peer &&
+        !this.peer.destroyed &&
+        !this.peer.disconnected &&
+        typeof this.peer.disconnect === 'function'
+      ) {
+        try {
+          this.peer.disconnect()
+        } catch {
+          // Non-critical
+        }
+      }
+
       this.updateStatus('connected')
     })
 
@@ -275,6 +378,18 @@ export class PeerService {
     })
   }
 
+  private isRateLimited(now: number): boolean {
+    const cutoff = now - RATE_LIMIT_WINDOW_MS
+    while (this.incomingMessageTimestamps.length > 0 && this.incomingMessageTimestamps[0] < cutoff) {
+      this.incomingMessageTimestamps.shift()
+    }
+    if (this.incomingMessageTimestamps.length >= RATE_LIMIT_MAX_MESSAGES) {
+      return true
+    }
+    this.incomingMessageTimestamps.push(now)
+    return false
+  }
+
   private handleIncomingData(data: unknown): void {
     if (!data || typeof data !== 'object') return
     const payload = data as Record<string, unknown>
@@ -287,11 +402,18 @@ export class PeerService {
       if (typeof id !== 'string' || !id || id.length > MAX_ID_LENGTH) return
       if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) return
 
+      const now = Date.now()
+      if (this.receivedMessageCount >= MAX_INCOMING_MESSAGES) return
+      if (this.isRateLimited(now)) return
+
+      this.receivedMessageCount++
+
+      // Generate ID and timestamp locally so a remote peer cannot collide React keys or spoof dates
       const msg: ChatMessage = {
-        id,
+        id: `msg-${randomHex()}`,
         sender: 'other',
         text,
-        timestamp,
+        timestamp: now,
         sourceLang:
           typeof sourceLang === 'string' && LANG_PATTERN.test(sourceLang) ? sourceLang : undefined,
       }
@@ -299,6 +421,15 @@ export class PeerService {
     } else if (payload.type === 'typing') {
       this.events.onRemoteTyping?.(Boolean(payload.isTyping))
     } else if (payload.type === 'leave') {
+      const conn = this.connection
+      this.connection = null
+      if (conn) {
+        try {
+          conn.close()
+        } catch {
+          // Ignore
+        }
+      }
       this.updateStatus('disconnected')
       this.events.onPeerDisconnected?.()
     }
@@ -361,9 +492,10 @@ export class PeerService {
   }
 
   private attemptPeerReconnect(): void {
+    if (this.guestAccepted) return
+
     if (this.peer && !this.peer.destroyed && this.retryCount < this.maxRetries) {
       this.retryCount++
-      console.log(`Reconnecting peer attempt ${this.retryCount}/${this.maxRetries}...`)
       try {
         this.peer.reconnect()
         return
@@ -410,10 +542,7 @@ export class PeerService {
   }
 
   public cleanup(): void {
-    if (this.connectionTimeoutTimer) {
-      clearTimeout(this.connectionTimeoutTimer)
-      this.connectionTimeoutTimer = null
-    }
+    this.clearTimers()
     if (this.connection) {
       try {
         this.connection.close()
@@ -432,5 +561,8 @@ export class PeerService {
     }
     this.peerId = null
     this.guestAccepted = false
+    this.receivedMessageCount = 0
+    this.incomingMessageTimestamps = []
+    this.status = 'idle'
   }
 }

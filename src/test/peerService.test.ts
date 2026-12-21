@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { PeerService, MAX_MESSAGE_LENGTH } from '../services/peerService.ts'
+import {
+  PeerService,
+  MAX_MESSAGE_LENGTH,
+  RATE_LIMIT_MAX_MESSAGES,
+} from '../services/peerService.ts'
 import type { ChatMessage } from '../types/chat.ts'
 
 // Mock PeerJS
@@ -9,6 +13,11 @@ vi.mock('peerjs', () => {
       id: string
       callbacks: Record<string, ((...args: unknown[]) => void)[]> = {}
       destroyed = false
+      disconnected = false
+      disconnect = vi.fn(() => {
+        this.disconnected = true
+      })
+      reconnect = vi.fn()
 
       constructor(id?: string) {
         this.id = id || 'mock-peer-id'
@@ -50,8 +59,6 @@ vi.mock('peerjs', () => {
       destroy() {
         this.destroyed = true
       }
-
-      reconnect() {}
     },
   }
 })
@@ -65,6 +72,12 @@ interface MockConn {
   emit: (event: string, ...args: unknown[]) => void
   send: ReturnType<typeof vi.fn>
   close: ReturnType<typeof vi.fn>
+}
+
+interface MockPeerHandle {
+  emit: (event: string, ...args: unknown[]) => void
+  disconnect: ReturnType<typeof vi.fn>
+  reconnect: ReturnType<typeof vi.fn>
 }
 
 function makeConn(open = false): MockConn {
@@ -84,8 +97,8 @@ function makeConn(open = false): MockConn {
   return conn
 }
 
-function hostPeer(service: PeerService): { emit: (event: string, ...args: unknown[]) => void } {
-  return (service as unknown as { peer: { emit: (event: string, ...args: unknown[]) => void } }).peer
+function hostPeer(service: PeerService): MockPeerHandle {
+  return (service as unknown as { peer: MockPeerHandle }).peer
 }
 
 // Simulates a guest connecting to the host and the channel opening
@@ -123,10 +136,20 @@ describe('PeerService', () => {
     expect(onStatusChange).toHaveBeenCalledWith('waiting_for_peer', undefined)
   })
 
-  it('cleans up and resets state on disconnect', async () => {
+  it('cleans up and resets state on cleanup', async () => {
     await service.initHost()
     service.cleanup()
     expect(service.getPeerId()).toBeNull()
+    expect(service.getStatus()).toBe('idle')
+  })
+
+  it('rejects invalid target peer IDs before connecting', async () => {
+    const onStatusChange = vi.fn()
+    service.setEvents({ onStatusChange })
+
+    await expect(service.connectToHost('not-a-valid-id')).rejects.toThrow()
+    await expect(service.connectToHost('qrchat-short')).rejects.toThrow()
+    expect(service.getStatus()).toBe('error')
   })
 
   describe('connection hijack protection', () => {
@@ -146,6 +169,17 @@ describe('PeerService', () => {
       expect(sent).not.toBeNull()
       expect(first.send).toHaveBeenCalledTimes(1)
       expect(attacker.send).not.toHaveBeenCalled()
+    })
+
+    it('disconnects signaling server after accepting guest and ignores signaling drops', async () => {
+      await service.initHost()
+      const peer = hostPeer(service)
+      acceptGuest(service)
+
+      expect(peer.disconnect).toHaveBeenCalledTimes(1)
+      peer.emit('disconnected')
+      expect(peer.reconnect).not.toHaveBeenCalled()
+      expect(service.getStatus()).toBe('connected')
     })
 
     it('ignores data and close events from a rejected connection', async () => {
@@ -216,11 +250,33 @@ describe('PeerService', () => {
       conn = acceptGuest(service)
     })
 
-    it('delivers a valid message with trimmed text', () => {
-      conn.emit('data', { ...validPayload, text: '  hola  ', sourceLang: 'es' })
-      expect(received).toEqual([
-        { id: 'm1', sender: 'other', text: 'hola', timestamp: 1700000000000, sourceLang: 'es' },
-      ])
+    it('delivers a valid message with trimmed text and locally generated id/timestamp', () => {
+      const before = Date.now()
+      conn.emit('data', { ...validPayload, text: '  hola  ', sourceLang: 'es', timestamp: 1e20 })
+      const after = Date.now()
+
+      expect(received).toHaveLength(1)
+      expect(received[0].sender).toBe('other')
+      expect(received[0].text).toBe('hola')
+      expect(received[0].sourceLang).toBe('es')
+      expect(received[0].id).toMatch(/^msg-[0-9a-f]{32}$/)
+      expect(received[0].id).not.toBe('m1')
+      expect(received[0].timestamp).toBeGreaterThanOrEqual(before)
+      expect(received[0].timestamp).toBeLessThanOrEqual(after)
+    })
+
+    it('prevents duplicate id collisions even when peer sends identical ids', () => {
+      conn.emit('data', { ...validPayload, id: 'same-id', text: 'uno' })
+      conn.emit('data', { ...validPayload, id: 'same-id', text: 'dos' })
+      expect(received).toHaveLength(2)
+      expect(received[0].id).not.toBe(received[1].id)
+    })
+
+    it('rate-limits excessive message bursts from a peer', () => {
+      for (let i = 0; i < RATE_LIMIT_MAX_MESSAGES + 10; i++) {
+        conn.emit('data', { ...validPayload, id: `m-${i}`, text: `msg ${i}` })
+      }
+      expect(received).toHaveLength(RATE_LIMIT_MAX_MESSAGES)
     })
 
     it('drops malformed payloads', () => {
@@ -271,7 +327,7 @@ describe('PeerService', () => {
       const ids = new Set<string>()
       for (let i = 0; i < 20; i++) {
         const id = await new PeerService().initHost()
-        expect(id).toMatch(/^qrchat-[A-Za-z0-9_-]+$/)
+        expect(id).toMatch(/^qrchat-[0-9a-f]{32}$/)
         ids.add(id)
       }
       expect(ids.size).toBe(20)
@@ -282,7 +338,7 @@ describe('PeerService', () => {
       const conn = acceptGuest(service)
       const a = service.sendMessage('uno')
       const b = service.sendMessage('dos')
-      expect(a?.id).toMatch(/^msg-[A-Za-z0-9_-]+$/)
+      expect(a?.id).toMatch(/^msg-[0-9a-f]{32}$/)
       expect(a?.id).not.toBe(b?.id)
       expect(conn.send).toHaveBeenCalledTimes(2)
     })

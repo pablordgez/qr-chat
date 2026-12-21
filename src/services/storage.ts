@@ -37,13 +37,27 @@ function getDB(): Promise<IDBPDatabase<QrChatDBSchema>> {
 }
 
 // Fallback to localStorage if IndexedDB is unavailable
-const LOCAL_STORAGE_KEY = 'qr_chat_sessions_fallback_v1'
+export const LOCAL_STORAGE_KEY = 'qr_chat_sessions_fallback_v1'
+export const MAX_CONTACT_NAME_LENGTH = 80
+
+function isValidChatSession(item: unknown): item is ChatSession {
+  if (!item || typeof item !== 'object') return false
+  const c = item as Record<string, unknown>
+  return (
+    typeof c.id === 'string' &&
+    typeof c.title === 'string' &&
+    typeof c.createdAt === 'number' &&
+    Array.isArray(c.messages)
+  )
+}
 
 function getLocalStorageChats(): ChatSession[] {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY)
     if (!raw) return []
-    return JSON.parse(raw) as ChatSession[]
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(isValidChatSession)
   } catch {
     return []
   }
@@ -106,8 +120,25 @@ export async function deleteChatSession(id: string): Promise<void> {
   }
 }
 
+/**
+ * Clears all stored chats across both IndexedDB and the localStorage fallback.
+ */
+export async function clearAllChats(): Promise<void> {
+  try {
+    const db = await getDB()
+    await db.clear(STORE_NAME)
+  } catch {
+    // IndexedDB unavailable; fallback cleared below
+  }
+  try {
+    localStorage.removeItem(LOCAL_STORAGE_KEY)
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export async function updateChatContactName(id: string, contactName: string): Promise<ChatSession | undefined> {
-  const cleanName = contactName.trim()
+  const cleanName = contactName.trim().slice(0, MAX_CONTACT_NAME_LENGTH)
   const chat = await getChatById(id)
   if (!chat) return undefined
 

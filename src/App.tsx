@@ -8,34 +8,38 @@ import { GuestConnectScreen } from './components/session/GuestConnectScreen.tsx'
 import { ActiveChat } from './components/chat/ActiveChat.tsx'
 import { FaceToFaceChat } from './components/faceToFace/FaceToFaceChat.tsx'
 import { ArchivedChatViewer } from './components/chat/ArchivedChatViewer.tsx'
-import { PeerService } from './services/peerService.ts'
+import { HOST_PEER_ID_PATTERN, PeerService } from './services/peerService.ts'
 import { getAllChats } from './services/storage.ts'
 import type { ChatSession } from './types/chat.ts'
 
 type ActiveView = 'home' | 'active_chat' | 'guest_connecting' | 'face_to_face' | 'archived_chat'
 
+function parseJoinPeerId(hash: string): string | null {
+  if (!hash) return null
+  const match = hash.match(/(?:^#|&)join=([^&]+)/)
+  if (!match?.[1]) return null
+  try {
+    const decoded = decodeURIComponent(match[1]).trim()
+    return HOST_PEER_ID_PATTERN.test(decoded) ? decoded : null
+  } catch {
+    return null
+  }
+}
+
 function MainContent() {
-  const [activeView, setActiveView] = useState<ActiveView>(() => {
-    if (typeof window !== 'undefined') {
-      const search = window.location.search || ''
-      const hash = window.location.hash || ''
-      if (search.includes('view=face_to_face') || hash.includes('face_to_face')) return 'face_to_face'
-    }
-    return 'home'
-  })
+  const [activeView, setActiveView] = useState<ActiveView>('home')
   const [chats, setChats] = useState<ChatSession[]>([])
-  const [showNewChatModal, setShowNewChatModal] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const search = window.location.search || ''
-      const hash = window.location.hash || ''
-      if (search.includes('modal=qr') || hash.includes('qr')) return true
-    }
-    return false
-  })
+  const [showNewChatModal, setShowNewChatModal] = useState<boolean>(false)
   const [targetJoinPeerId, setTargetJoinPeerId] = useState<string | null>(null)
   const [activePeerService, setActivePeerService] = useState<PeerService | null>(null)
   const [isHost, setIsHost] = useState<boolean>(false)
   const [viewingChat, setViewingChat] = useState<ChatSession | null>(null)
+
+  const clearHash = useCallback(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
+  }, [])
 
   // Load chats from IndexedDB
   const refreshChats = useCallback(async () => {
@@ -51,35 +55,27 @@ function MainContent() {
     refreshChats()
   }, [refreshChats])
 
-  // Parse URL hash for #join=<peerId> or screenshot views
+  // Parse and validate URL hash for #join=<peerId>
   const checkUrlHashForJoin = useCallback(() => {
     if (typeof window === 'undefined') return
     const hash = window.location.hash
-    if (hash && hash.includes('join=')) {
-      const match = hash.match(/join=([^&]+)/)
-      if (match && match[1]) {
-        const peerId = decodeURIComponent(match[1])
-        setTargetJoinPeerId(peerId)
-        setActiveView('guest_connecting')
-      }
-    } else if (hash.includes('face_to_face')) {
-      setActiveView('face_to_face')
-    } else if (hash.includes('qr')) {
-      setShowNewChatModal(true)
+    if (!hash || !hash.includes('join=')) return
+
+    const peerId = parseJoinPeerId(hash)
+    if (peerId) {
+      setShowNewChatModal(false)
+      setTargetJoinPeerId(peerId)
+      setActiveView('guest_connecting')
+    } else {
+      clearHash()
     }
-  }, [])
+  }, [clearHash])
 
   useEffect(() => {
     checkUrlHashForJoin()
     window.addEventListener('hashchange', checkUrlHashForJoin)
     return () => window.removeEventListener('hashchange', checkUrlHashForJoin)
   }, [checkUrlHashForJoin])
-
-  const clearHash = () => {
-    if (typeof window !== 'undefined' && window.location.hash) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search)
-    }
-  }
 
   const handleStartHostChat = (service: PeerService) => {
     setShowNewChatModal(false)
@@ -90,6 +86,7 @@ function MainContent() {
 
   const handleGuestConnected = (service: PeerService) => {
     clearHash()
+    setShowNewChatModal(false)
     setTargetJoinPeerId(null)
     setActivePeerService(service)
     setIsHost(false)

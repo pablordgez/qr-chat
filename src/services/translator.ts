@@ -17,6 +17,15 @@ export const SUPPORTED_TRANSLATION_LANGUAGES: TranslationLanguage[] = [
   { code: 'uk', name: 'Українська', nativeName: 'Українська', flag: '🇺🇦' },
 ]
 
+const SUPPORTED_LANG_CODES = new Set(SUPPORTED_TRANSLATION_LANGUAGES.map((l) => l.code))
+const MAX_TRANSLATOR_CACHE_ENTRIES = 32
+
+function normalizeSupportedLang(lang?: string): string | undefined {
+  if (!lang) return undefined
+  const base = lang.trim().toLowerCase().split('-')[0]
+  return SUPPORTED_LANG_CODES.has(base) ? base : undefined
+}
+
 export interface TranslationResult {
   translatedText: string
   sourceLang: string
@@ -66,7 +75,7 @@ export async function checkTranslationCapability(
   return 'readily'
 }
 
-// In-memory cache for on-device translators to avoid re-instantiation overhead
+// Bounded in-memory cache for on-device translators to avoid re-instantiation overhead
 const translatorCache = new Map<string, any>()
 
 /**
@@ -135,14 +144,18 @@ export async function translateOnDevice(
     return null
   }
 
-  const detectedSource = sourceLang || (await detectLanguage(trimmed))
+  const normalizedTarget = normalizeSupportedLang(targetLang)
+  if (!normalizedTarget) return null
+
+  const normalizedSource = normalizeSupportedLang(sourceLang)
+  const detectedSource = normalizedSource || (await detectLanguage(trimmed))
 
   // No translation needed if source and target are the same
-  if (detectedSource.toLowerCase() === targetLang.toLowerCase()) {
+  if (detectedSource.toLowerCase() === normalizedTarget) {
     return {
       translatedText: trimmed,
       sourceLang: detectedSource,
-      targetLang,
+      targetLang: normalizedTarget,
       method: 'native-ai',
     }
   }
@@ -150,23 +163,29 @@ export async function translateOnDevice(
   try {
     const win = window as any
     const translationApi = win.translation || win.ai?.translator
-    const cacheKey = `${detectedSource}->${targetLang}`
+    const cacheKey = `${detectedSource}->${normalizedTarget}`
 
     let translator = translatorCache.get(cacheKey)
     if (!translator) {
       if (typeof translationApi.createTranslator === 'function') {
         translator = await translationApi.createTranslator({
           sourceLanguage: detectedSource,
-          targetLanguage: targetLang,
+          targetLanguage: normalizedTarget,
         })
       } else if (typeof translationApi.create === 'function') {
         translator = await translationApi.create({
           sourceLanguage: detectedSource,
-          targetLanguage: targetLang,
+          targetLanguage: normalizedTarget,
         })
       }
 
       if (translator) {
+        if (translatorCache.size >= MAX_TRANSLATOR_CACHE_ENTRIES) {
+          const oldestKey = translatorCache.keys().next().value
+          if (oldestKey !== undefined) {
+            translatorCache.delete(oldestKey)
+          }
+        }
         translatorCache.set(cacheKey, translator)
       }
     }
@@ -177,7 +196,7 @@ export async function translateOnDevice(
         return {
           translatedText: translated,
           sourceLang: detectedSource,
-          targetLang,
+          targetLang: normalizedTarget,
           method: 'native-ai',
         }
       }

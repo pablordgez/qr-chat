@@ -12,9 +12,9 @@ import {
   Languages,
   X,
 } from 'lucide-react'
-import { PeerService } from '../../services/peerService.ts'
+import { MAX_MESSAGE_LENGTH, PeerService } from '../../services/peerService.ts'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
-import { saveChatSession } from '../../services/storage.ts'
+import { MAX_CONTACT_NAME_LENGTH, saveChatSession } from '../../services/storage.ts'
 import { BigTextModal } from '../common/BigTextModal.tsx'
 import { useI18n } from '../../i18n/I18nContext.tsx'
 import {
@@ -53,7 +53,10 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
   const [showTranslationModal, setShowTranslationModal] = useState<boolean>(false)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const messagesRef = useRef<ChatMessage[]>(messages)
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latestSessionRef = useRef<ChatSession | null>(null)
   const sessionIdRef = useRef<string>(`p2p-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`)
   const sessionCreatedAtRef = useRef<number>(Date.now())
   const translationConfigRef = useRef({ isTranslationActive, targetLanguage })
@@ -63,18 +66,24 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
   const quickPhrases: string[] = t('quickPhrases') || []
 
   useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
+
+  useEffect(() => {
     translationConfigRef.current = { isTranslationActive, targetLanguage }
   }, [isTranslationActive, targetLanguage])
 
-  // Retroactively translate messages when translation is turned on or target language changes
+  // Retroactively translate existing messages only when translation settings change
   useEffect(() => {
     if (!isTranslationActive) return
+    const currentMessages = messagesRef.current
+    if (currentMessages.length === 0) return
     let isCancelled = false
 
     const translatePending = async () => {
       let changed = false
       const updatedMessages = await Promise.all(
-        messages.map(async (msg) => {
+        currentMessages.map(async (msg) => {
           if (msg.sender === 'other' && (!msg.translatedText || msg.targetLang !== targetLanguage)) {
             const res = await translateOnDevice(msg.text, targetLanguage, msg.sourceLang)
             if (res && res.translatedText !== msg.text) {
@@ -100,7 +109,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
     return () => {
       isCancelled = true
     }
-  }, [isTranslationActive, targetLanguage, messages.length])
+  }, [isTranslationActive, targetLanguage])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -156,7 +165,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
         recog.lang = effectiveLanguage === 'es' ? 'es-ES' : 'en-US'
         recog.onresult = (event: any) => {
           const transcript = event.results[0][0].transcript
-          setInputText((prev) => (prev ? `${prev} ${transcript}` : transcript))
+          setInputText((prev) => (prev ? `${prev} ${transcript}` : transcript).slice(0, MAX_MESSAGE_LENGTH))
           setIsListening(false)
         }
         recog.onerror = () => setIsListening(false)
@@ -177,7 +186,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
     }
   }, [peerService, effectiveLanguage])
 
-  // Auto-save to local storage / IndexedDB
+  // Debounced auto-save to local storage / IndexedDB to prevent write-amplification bursts
   useEffect(() => {
     if (messages.length === 0) return
 
@@ -190,9 +199,27 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
       mode: 'p2p',
       messages,
     }
+    latestSessionRef.current = session
 
-    saveChatSession(session).catch((err) => console.error('Error saving session:', err))
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null
+      saveChatSession(session).catch((err) => console.error('Error saving session:', err))
+    }, 350)
   }, [messages, contactName, isPeerConnected])
+
+  // Flush any pending save on unmount
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+        if (latestSessionRef.current) {
+          saveChatSession(latestSessionRef.current).catch((err) => console.error('Error saving session:', err))
+        }
+      }
+    }
+  }, [])
 
   const handleSendMessage = (textToSend?: string) => {
     const text = (textToSend ?? inputText).trim()
@@ -233,6 +260,10 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
   }
 
   const handleEndChat = async () => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
     if (messages.length > 0) {
       const session: ChatSession = {
         id: sessionIdRef.current,
@@ -243,6 +274,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
         mode: 'p2p',
         messages,
       }
+      latestSessionRef.current = null
       await saveChatSession(session)
     }
 
@@ -268,6 +300,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
                 <input
                   type="text"
                   value={contactName}
+                  maxLength={MAX_CONTACT_NAME_LENGTH}
                   onChange={(e) => setContactName(e.target.value)}
                   placeholder={t('contactNamePlaceholder')}
                   autoFocus
@@ -509,6 +542,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
         <input
           type="text"
           value={inputText}
+          maxLength={MAX_MESSAGE_LENGTH}
           onChange={handleInputChange}
           placeholder={t('writeMessagePlaceholder')}
           className="flex-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 focus:border-neutral-900 dark:focus:border-white rounded-2xl px-4 py-3 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 text-base focus:outline-none transition"

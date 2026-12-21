@@ -8,7 +8,7 @@ import {
   Lock,
 } from 'lucide-react'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
-import { updateChatContactName, deleteChatSession } from '../../services/storage.ts'
+import { MAX_CONTACT_NAME_LENGTH, updateChatContactName, deleteChatSession } from '../../services/storage.ts'
 import { BigTextModal } from '../common/BigTextModal.tsx'
 import { useI18n } from '../../i18n/I18nContext.tsx'
 
@@ -64,6 +64,7 @@ export const ArchivedChatViewer: React.FC<ArchivedChatViewerProps> = ({
               <input
                 type="text"
                 value={contactName}
+                maxLength={MAX_CONTACT_NAME_LENGTH}
                 onChange={(e) => setContactName(e.target.value)}
                 placeholder={t('contactNamePlaceholder')}
                 autoFocus

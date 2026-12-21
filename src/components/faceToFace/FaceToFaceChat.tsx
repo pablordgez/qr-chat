@@ -12,7 +12,8 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
-import { saveChatSession } from '../../services/storage.ts'
+import { MAX_MESSAGE_LENGTH } from '../../services/peerService.ts'
+import { MAX_CONTACT_NAME_LENGTH, saveChatSession } from '../../services/storage.ts'
 import { BigTextModal } from '../common/BigTextModal.tsx'
 import { useI18n } from '../../i18n/I18nContext.tsx'
 import {
@@ -29,27 +30,7 @@ type PassPhoneViewMode = 'turn-based' | 'split-screen'
 
 export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) => {
   const { t, effectiveLanguage } = useI18n()
-  const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    if (typeof window !== 'undefined' && window.location.hash.includes('demo')) {
-      return [
-        {
-          id: 'demo-1',
-          text: 'Hello! Can you help me find the nearest train station?',
-          translatedText: '¡Hola! ¿Puedes ayudarme a encontrar la estación de tren más cercana?',
-          sender: 'me',
-          timestamp: Date.now() - 120000,
-        },
-        {
-          id: 'demo-2',
-          text: '¡Claro! Camina dos calles hacia el norte y gira a la derecha.',
-          translatedText: 'Sure! Walk two blocks north and turn right.',
-          sender: 'other',
-          timestamp: Date.now() - 60000,
-        },
-      ]
-    }
-    return []
-  })
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [currentTurn, setCurrentTurn] = useState<'me' | 'other'>('me')
   const [viewMode, setViewMode] = useState<PassPhoneViewMode>('turn-based')
   const [inputTextMe, setInputTextMe] = useState<string>('')
@@ -66,23 +47,30 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
   const [showLangModal, setShowLangModal] = useState<boolean>(false)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const messagesRef = useRef<ChatMessage[]>(messages)
   const sessionIdRef = useRef<string>(`f2f-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`)
   const sessionCreatedAtRef = useRef<number>(Date.now())
 
   const quickPhrases: string[] = t('quickPhrases') || []
 
   useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  // Retroactively translate messages when person languages change
+  // Retroactively translate messages only when person languages change
   useEffect(() => {
+    const currentMessages = messagesRef.current
+    if (currentMessages.length === 0) return
     let cancelled = false
 
     const updateTranslations = async () => {
       let changed = false
       const updated = await Promise.all(
-        messages.map(async (msg) => {
+        currentMessages.map(async (msg) => {
           const recipientLang = msg.sender === 'me' ? person2Lang : person1Lang
           const senderLang = msg.sender === 'me' ? person1Lang : person2Lang
 
@@ -125,7 +113,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
     return () => {
       cancelled = true
     }
-  }, [person1Lang, person2Lang, messages.length])
+  }, [person1Lang, person2Lang])
 
   // Auto-save to local storage / IndexedDB
   useEffect(() => {
@@ -146,7 +134,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
 
   const handleSendMessage = async (sender: 'me' | 'other', customText?: string) => {
     const rawText = customText ?? (sender === 'me' ? inputTextMe : inputTextOther)
-    const text = rawText.trim()
+    const text = rawText.trim().slice(0, MAX_MESSAGE_LENGTH)
     if (!text) return
 
     let translatedText: string | undefined
@@ -224,6 +212,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
               <input
                 type="text"
                 value={contactName}
+                maxLength={MAX_CONTACT_NAME_LENGTH}
                 onChange={(e) => setContactName(e.target.value)}
                 placeholder={t('contactNamePlaceholder')}
                 autoFocus
@@ -415,6 +404,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
               <input
                 type="text"
                 value={currentTurn === 'me' ? inputTextMe : inputTextOther}
+                maxLength={MAX_MESSAGE_LENGTH}
                 onChange={(e) => {
                   if (currentTurn === 'me') setInputTextMe(e.target.value)
                   else setInputTextOther(e.target.value)
@@ -487,6 +477,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
               <input
                 type="text"
                 value={inputTextOther}
+                maxLength={MAX_MESSAGE_LENGTH}
                 onChange={(e) => setInputTextOther(e.target.value)}
                 placeholder={t('writeHere')}
                 className="flex-1 bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
@@ -539,6 +530,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
               <input
                 type="text"
                 value={inputTextMe}
+                maxLength={MAX_MESSAGE_LENGTH}
                 onChange={(e) => setInputTextMe(e.target.value)}
                 placeholder={t('writeHere')}
                 className="flex-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
