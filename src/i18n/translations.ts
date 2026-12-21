@@ -109,6 +109,15 @@ export const translations = {
     writeHere: 'Escribe aquí...',
     passPhoneDoneP1: '📱 He terminado: pasar turno a Persona 2',
     passPhoneDoneP2: '📱 He terminado: pasar turno a Persona 1',
+    builtInKeyboard: 'Teclado integrado',
+    systemKeyboard: 'Teclado del sistema (otros alfabetos)',
+    hideKeyboard: 'Ocultar teclado',
+    keyShift: 'Mayúsculas',
+    keyBackspace: 'Borrar',
+    keySpace: 'espacio',
+    keySymbols: 'Números y símbolos',
+    keyAccents: 'Tildes y acentos',
+    keyLetters: 'Letras',
 
     // Archived Chat Viewer
     archivedChatTitle: 'Chat guardado',
@@ -291,6 +300,15 @@ export const translations = {
     writeHere: 'Type here...',
     passPhoneDoneP1: '📱 Done: pass turn to Person 2',
     passPhoneDoneP2: '📱 Done: pass turn to Person 1',
+    builtInKeyboard: 'Built-in keyboard',
+    systemKeyboard: 'System keyboard (other alphabets)',
+    hideKeyboard: 'Hide keyboard',
+    keyShift: 'Shift',
+    keyBackspace: 'Backspace',
+    keySpace: 'space',
+    keySymbols: 'Numbers and symbols',
+    keyAccents: 'Accents',
+    keyLetters: 'Letters',
 
     // Archived Chat Viewer
     archivedChatTitle: 'Saved chat',

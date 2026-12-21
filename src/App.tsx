@@ -41,6 +41,25 @@ function MainContent() {
     }
   }, [])
 
+  // Size the layout to the visible viewport so the on-screen keyboard never pushes the
+  // header off-screen (iOS ignores interactive-widget=resizes-content)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const sync = () => {
+      if (vv.scale > 1.01) return
+      document.documentElement.style.setProperty('--app-height', `${vv.height}px`)
+      if (window.scrollY) window.scrollTo(0, 0)
+    }
+    sync()
+    vv.addEventListener('resize', sync)
+    vv.addEventListener('scroll', sync)
+    return () => {
+      vv.removeEventListener('resize', sync)
+      vv.removeEventListener('scroll', sync)
+    }
+  }, [])
+
   // Load chats from IndexedDB
   const refreshChats = useCallback(async () => {
     try {
@@ -127,10 +146,10 @@ function MainContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-50">
+    <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-50">
       <Header onGoHome={handleGoHome} onDataCleared={refreshChats} />
 
-      <main className="flex-1 flex flex-col">
+      <main className="flex-1 min-h-0 overflow-y-auto flex flex-col">
         {/* VIEW 1: HOME (CHAT LIST) */}
         {activeView === 'home' && (
           <ChatList

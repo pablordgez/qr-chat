@@ -10,11 +10,13 @@ import {
   Languages,
   X,
   AlertCircle,
+  Keyboard,
 } from 'lucide-react'
 import type { ChatMessage, ChatSession } from '../../types/chat.ts'
 import { MAX_MESSAGE_LENGTH } from '../../services/peerService.ts'
 import { MAX_CONTACT_NAME_LENGTH, saveChatSession } from '../../services/storage.ts'
 import { BigTextModal } from '../common/BigTextModal.tsx'
+import { OnScreenKeyboard } from './OnScreenKeyboard.tsx'
 import { useI18n } from '../../i18n/I18nContext.tsx'
 import {
   translateOnDevice,
@@ -45,6 +47,10 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
     return effectiveLanguage === 'es' ? 'en' : 'es'
   })
   const [showLangModal, setShowLangModal] = useState<boolean>(false)
+  // Split screen: Person 2 types with a built-in keyboard rotated with their half
+  const [p2KeyboardOpen, setP2KeyboardOpen] = useState<boolean>(false)
+  const [p2UseSystemKeyboard, setP2UseSystemKeyboard] = useState<boolean>(false)
+  const p2InputRef = useRef<HTMLInputElement>(null)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messagesRef = useRef<ChatMessage[]>(messages)
@@ -193,7 +199,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
   const p2Obj = SUPPORTED_TRANSLATION_LANGUAGES.find((l) => l.code === person2Lang)
 
   return (
-    <div className="flex flex-col h-[calc(100svh-65px)] max-w-3xl mx-auto w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-50">
+    <div className="flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full bg-white dark:bg-neutral-950 text-neutral-950 dark:text-neutral-50">
       {/* Top Header */}
       <div className="bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
         <button
@@ -439,7 +445,10 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
       {viewMode === 'split-screen' && (
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Top Half: Flipped 180° for the person sitting across (Person 2) */}
-          <div className="flex-1 flex flex-col bg-neutral-50 dark:bg-neutral-900/60 border-b-2 border-dashed border-neutral-300 dark:border-neutral-700 rotate-180 p-3 overflow-hidden justify-between">
+          <div
+            className="flex-1 flex flex-col bg-neutral-50 dark:bg-neutral-900/60 border-b-2 border-dashed border-neutral-300 dark:border-neutral-700 rotate-180 p-3 overflow-hidden justify-between"
+            style={{ flexGrow: p2KeyboardOpen && !p2UseSystemKeyboard ? 1.8 : 1 }}
+          >
             <div className="flex items-center justify-between text-xs font-bold text-neutral-600 dark:text-neutral-400 pb-1">
               <span>{t('person2FacingYou')} ({p2Obj ? p2Obj.name : t('noTranslationOption')})</span>
               <span className="text-[10px] opacity-75">{t('tapForBigText')}</span>
@@ -474,21 +483,67 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
               }}
               className="flex items-center gap-2 pt-1"
             >
-              <input
-                type="text"
-                value={inputTextOther}
-                maxLength={MAX_MESSAGE_LENGTH}
-                onChange={(e) => setInputTextOther(e.target.value)}
-                placeholder={t('writeHere')}
-                className="flex-1 bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
-              />
+              {p2UseSystemKeyboard ? (
+                <>
+                  <input
+                    ref={p2InputRef}
+                    type="text"
+                    value={inputTextOther}
+                    maxLength={MAX_MESSAGE_LENGTH}
+                    onChange={(e) => setInputTextOther(e.target.value)}
+                    placeholder={t('writeHere')}
+                    className="flex-1 min-w-0 bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setP2UseSystemKeyboard(false)
+                      setP2KeyboardOpen(true)
+                    }}
+                    className="p-2.5 border border-neutral-200 dark:border-neutral-800 rounded-xl text-neutral-600 dark:text-neutral-300"
+                    aria-label={t('builtInKeyboard')}
+                    title={t('builtInKeyboard')}
+                  >
+                    <Keyboard className="w-4 h-4" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setP2KeyboardOpen(true)}
+                  className={`flex-1 min-w-0 min-h-[38px] max-h-16 overflow-y-auto flex flex-col-reverse text-left bg-white dark:bg-black border rounded-xl px-3 py-2 text-sm ${
+                    p2KeyboardOpen ? 'border-neutral-500' : 'border-neutral-200 dark:border-neutral-800'
+                  }`}
+                  aria-label={t('writeHere')}
+                >
+                  <span className="whitespace-pre-wrap break-words text-neutral-900 dark:text-neutral-100">
+                    {inputTextOther || <span className="text-neutral-400 dark:text-neutral-500">{t('writeHere')}</span>}
+                    {p2KeyboardOpen && <span className="animate-pulse">|</span>}
+                  </span>
+                </button>
+              )}
               <button
                 type="submit"
                 className="p-2.5 bg-neutral-950 text-white dark:bg-white dark:text-black rounded-xl font-bold"
+                aria-label={t('sendMessage')}
               >
                 <Send className="w-4 h-4" />
               </button>
             </form>
+
+            {p2KeyboardOpen && !p2UseSystemKeyboard && (
+              <OnScreenKeyboard
+                text={inputTextOther}
+                onInput={(char) => setInputTextOther((prev) => (prev + char).slice(0, MAX_MESSAGE_LENGTH))}
+                onBackspace={() => setInputTextOther((prev) => Array.from(prev).slice(0, -1).join(''))}
+                onHide={() => setP2KeyboardOpen(false)}
+                onUseSystemKeyboard={() => {
+                  setP2UseSystemKeyboard(true)
+                  setP2KeyboardOpen(false)
+                  setTimeout(() => p2InputRef.current?.focus(), 0)
+                }}
+              />
+            )}
           </div>
 
           {/* Bottom Half: Normal orientation for you (Person 1) */}
@@ -532,6 +587,7 @@ export const FaceToFaceChat: React.FC<FaceToFaceChatProps> = ({ onBackToHome }) 
                 value={inputTextMe}
                 maxLength={MAX_MESSAGE_LENGTH}
                 onChange={(e) => setInputTextMe(e.target.value)}
+                onFocus={() => setP2KeyboardOpen(false)}
                 placeholder={t('writeHere')}
                 className="flex-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
               />

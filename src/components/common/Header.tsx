@@ -38,31 +38,31 @@ export const Header: React.FC<HeaderProps> = ({ onGoHome, onDataCleared }) => {
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 px-4 py-3">
-        <div className="max-w-3xl mx-auto flex items-center justify-between">
+      <header className="shrink-0 z-30 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
           {/* Logo & Brand (No P2P tag) */}
           <button
             type="button"
             onClick={onGoHome}
-            className="flex items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 rounded-xl p-1 -m-1"
+            className="flex items-center gap-3 min-w-0 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 rounded-xl p-1 -m-1"
           >
-            <div className="w-10 h-10 rounded-xl bg-black dark:bg-white text-white dark:text-black flex items-center justify-center transition-transform group-hover:scale-105 active:scale-95 shadow-sm">
+            <div className="shrink-0 w-10 h-10 rounded-xl bg-black dark:bg-white text-white dark:text-black flex items-center justify-center transition-transform group-hover:scale-105 active:scale-95 shadow-sm">
               <QrCode className="w-5 h-5 stroke-[2.2]" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-base sm:text-lg tracking-tight text-neutral-950 dark:text-neutral-50">
                   {t('appTitle')}
                 </span>
               </div>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
+              <p className="truncate text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
                 {t('appSubtitle')}
               </p>
             </div>
           </button>
 
           {/* Right Header Toolbar */}
-          <div className="flex items-center gap-2">
+          <div className="shrink-0 flex items-center gap-2">
             {/* Install Button */}
             {deferredPrompt && (
               <button

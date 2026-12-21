@@ -285,7 +285,7 @@ export const ActiveChat: React.FC<ActiveChatProps> = ({
   const currentLangObj = SUPPORTED_TRANSLATION_LANGUAGES.find((l) => l.code === targetLanguage)
 
   return (
-    <div className="flex flex-col h-[calc(100svh-65px)] max-w-3xl mx-auto w-full bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
+    <div className="flex flex-col flex-1 min-h-0 max-w-3xl mx-auto w-full bg-white dark:bg-black text-neutral-950 dark:text-neutral-50 transition-colors">
       {/* Top chat bar */}
       <div className="bg-white dark:bg-black border-b border-neutral-200 dark:border-neutral-800 px-4 py-2.5 flex items-center justify-between gap-3">
         {/* Contact Name & status */}
